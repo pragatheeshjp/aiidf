@@ -2,6 +2,9 @@
 
 `product-knowledge/docs/` is the curated, current description of the product that Claude consults before it assumes anything (rule: *knowledge first*, in `engineering-framework/.claude/rules/core-workflow.md`).
 
+## Where it lives
+`product-knowledge/` is its **own git repo**, pulled into the (otherwise empty) placeholder folder of the AIIDF workspace and never committed to AIIDF. Setup commands: `engineering-framework/SETUP.md` step 2. A new knowledge repo is seeded from `engineering-framework/tools/product-knowledge-starter/` (the folder layout below, with a README per area).
+
 ## Layout
 | Folder | Holds |
 |---|---|

@@ -9,15 +9,16 @@ AIIDF/
 ├── PRODUCT-KNOWLEDGE-GUIDE.md      how the product-knowledge base is organised and kept current
 ├── KNOWLEDGE-BOOTSTRAP-PROMPT.md   prompt used to build the knowledge base from source material
 ├── engineering-framework/          the framework: run `claude` from here
-├── product-knowledge/              curated product knowledge
-├── repos/                          product projects, one git repo each (not tracked here)
+├── product-knowledge/              curated product knowledge (its own git repo, pulled in separately; empty here)
+├── repos/                          product projects, one git repo each, cloned in (empty here)
 └── source-material/                raw inputs (read-only reference, not tracked here)
 ```
 
-**One git repo.** This repo tracks the guides, `engineering-framework/` and `product-knowledge/`. `repos/` and `source-material/` are never committed here (each project under `repos/` is its own git repo).
+**One git repo for the structure.** This repo tracks the guides and `engineering-framework/`. `repos/`, `product-knowledge/` and `source-material/` are always present but empty (placeholder files only); their content is pulled from their own git repos and never committed here.
 ```
-git clone <remote-url> AIIDF
+git clone <aiidf-remote-url> AIIDF                    # structure + framework
+git clone <project-remote-url> AIIDF/repos/<project>  # one per project
 ```
-(Use your organisation's remote URL. No remote is configured yet.)
+Product knowledge is pulled into the placeholder folder separately: see `engineering-framework/SETUP.md` step 2. (No remotes are configured yet.)
 
 **Start:** `engineering-framework/SETUP.md`. Then `cd engineering-framework` and run `claude`.
