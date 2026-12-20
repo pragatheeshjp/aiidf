@@ -1,0 +1,9 @@
+# Sibling repos are cloned into this folder but tracked on their own
+/engineering-framework/
+/product-knowledge/
+
+# Product code and raw inputs are never part of this repo (folder READMEs are kept)
+/repos/*
+!/repos/README.md
+/source-material/*
+!/source-material/README.md
