@@ -1,9 +1,13 @@
-# Sibling repos are cloned into this folder but tracked on their own
-/engineering-framework/
-/product-knowledge/
-
-# Product code and raw inputs are never part of this repo (folder READMEs are kept)
+# Product code (each project is its own git repo) and raw inputs are never part of this repo.
+# The folder READMEs are kept so the folders exist after a clone.
 /repos/*
 !/repos/README.md
 /source-material/*
 !/source-material/README.md
+
+# Secrets and personal files (anywhere in the tree)
+.env
+.env.*
+!.env.example
+**/CLAUDE.local.md
+**/.claude/settings.local.json

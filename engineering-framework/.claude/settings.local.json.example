@@ -1,0 +1,12 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(git -C ../repos/YOUR-PROJECT status *)",
+      "Bash(git -C ../repos/YOUR-PROJECT diff *)",
+      "Bash(git -C ../repos/YOUR-PROJECT log *)",
+      "Bash(git -C ../repos/YOUR-PROJECT show *)",
+      "Bash(git -C ../repos/YOUR-PROJECT branch *)",
+      "Bash(git -C ../repos/YOUR-PROJECT add *)"
+    ]
+  }
+}

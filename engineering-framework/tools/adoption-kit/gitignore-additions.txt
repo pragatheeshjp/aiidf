@@ -1,0 +1,10 @@
+# Claude Code — add to the repo's .gitignore
+CLAUDE.local.md
+.claude/settings.local.json
+
+# Secrets (never committed)
+.env
+.env.*
+!.env.example
+supabase/.temp/
+supabase/.env

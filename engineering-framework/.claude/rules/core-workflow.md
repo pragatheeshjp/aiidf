@@ -1,0 +1,14 @@
+# Core workflow
+- **Knowledge first.** Before assuming anything about the product, look in `../product-knowledge/docs/` (start with the matching area folder). If it is not there, say so rather than guessing.
+- **Standards before code.** Before editing code in `../repos/`, read the matching standard in `.claude/reference/`:
+  - `apps/web` → `frontend-nextjs-react.md`
+  - `apps/api` → `backend-express-api.md` and `backend-errors-logging.md`
+  - `supabase/`, `*.sql` → `database-supabase-postgres.md`
+  - Dockerfiles, Compose, `.github/workflows` → `infra-docker-ci.md`
+  - any test file → `quality-testing.md`
+- Plan first for any change touching more than 2 files; wait for approval before implementing.
+- Search before reading. Read only the files you need. Do not read lockfiles, `dist/`, `.next/`, `node_modules/` or generated code.
+- Every behaviour change ships with tests. Iterate with the affected tests; run the full suite before a PR.
+- Never say work is done without running the relevant test/lint/typecheck command and reporting the result.
+- Keep diffs small and focused. No unrelated refactors.
+- `../source-material/` is read-only.

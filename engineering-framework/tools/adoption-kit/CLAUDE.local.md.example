@@ -1,0 +1,10 @@
+# Personal notes
+<!-- Copy to CLAUDE.local.md at the repo root. It is NOT git-ignored automatically: add it to .gitignore (see gitignore-additions.txt). -->
+
+- Local web: http://localhost:3000 · API: http://localhost:4000 · Supabase Studio: http://localhost:54323
+- I run the API on a different port: `PORT=4100 npm run dev -w apps/api`
+- Prefer concise answers; show diffs rather than whole files.
+
+<!-- Working with git worktrees? A git-ignored file exists only in the worktree that has it.
+     Keep personal notes in ~/.claude/my-project-instructions.md and put this one line in each worktree's CLAUDE.local.md:
+     - @~/.claude/my-project-instructions.md -->
