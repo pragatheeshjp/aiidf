@@ -1,7 +1,9 @@
-# Product code (each project is its own git repo) and raw inputs are never part of this repo.
-# The folder READMEs are kept so the folders exist after a clone.
+# Pulled separately from their own git repos; only the placeholders below are tracked,
+# so a fresh clone has these folders (empty of content).
 /repos/*
 !/repos/README.md
+/product-knowledge/*
+!/product-knowledge/.gitkeep
 /source-material/*
 !/source-material/README.md
 
