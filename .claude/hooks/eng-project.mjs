@@ -1,0 +1,72 @@
+#!/usr/bin/env node
+// Registers a project folder under repos/ with the framework. Run by the developer (an "ask" permission).
+//
+//   node .claude/hooks/eng-project.mjs add <name> [--no-kit]   copy missing project-kit files into repos/<name>
+//                                                              and allow read-only git for that exact repo
+//   node .claude/hooks/eng-project.mjs list                    show the folders under repos/ and whether they are registered
+//
+// Clone or create the folder first:  git clone <url> repos/<name>   (or  git init -b main repos/<name>)
+// Never overwrites an existing file. Exit codes: 0 ok, 2 user error.
+import { readFileSync, writeFileSync, existsSync, readdirSync, statSync, mkdirSync, copyFileSync } from "node:fs";
+import { join, resolve, dirname, relative } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
+const cfg = JSON.parse(readFileSync(join(ROOT, ".claude", "config", "framework-config.json"), "utf8"));
+const REPOS = join(ROOT, cfg.directories.repos);
+const KIT = join(ROOT, cfg.directories.kit);
+const SETTINGS = join(ROOT, ".claude", "settings.json");
+const NAME_RE = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
+const fail = (m) => {
+  process.stderr.write(`eng-project: ${m}\n`);
+  process.exit(2);
+};
+const rulesFor = (name) => cfg.projectGitAllow.map((sub) => `Bash(git -C repos/${name} ${sub} *)`);
+const isDir = (p) => existsSync(p) && statSync(p).isDirectory();
+function walk(dir) {
+  return readdirSync(dir).flatMap((n) => {
+    const p = join(dir, n);
+    return statSync(p).isDirectory() ? walk(p) : [p];
+  });
+}
+
+const [cmd, name, ...rest] = process.argv.slice(2);
+if (cmd === "list") {
+  const allow = JSON.parse(readFileSync(SETTINGS, "utf8")).permissions.allow;
+  const dirs = isDir(REPOS) ? readdirSync(REPOS).filter((d) => isDir(join(REPOS, d))) : [];
+  if (!dirs.length) console.log("no project folders under repos/ yet");
+  for (const d of dirs) {
+    const registered = rulesFor(d).every((r) => allow.includes(r));
+    console.log(`${d}  ${isDir(join(REPOS, d, ".git")) ? "git" : "no-git"}  ${registered ? "registered" : "NOT registered (run: eng-project.mjs add " + d + ")"}`);
+  }
+} else if (cmd === "add") {
+  if (!NAME_RE.test(name ?? "")) fail(`invalid project name "${name ?? ""}"`);
+  const dir = join(REPOS, name);
+  if (!isDir(dir)) fail(`repos/${name} does not exist. Clone or create it first: git clone <url> repos/${name}`);
+  const created = [];
+  const kept = [];
+  if (!rest.includes("--no-kit")) {
+    for (const src of walk(KIT)) {
+      const rel = relative(KIT, src);
+      const dst = join(dir, rel);
+      if (existsSync(dst)) {
+        kept.push(rel);
+        continue;
+      }
+      mkdirSync(dirname(dst), { recursive: true });
+      copyFileSync(src, dst);
+      created.push(rel);
+    }
+  }
+  const settings = JSON.parse(readFileSync(SETTINGS, "utf8"));
+  const added = rulesFor(name).filter((r) => !settings.permissions.allow.includes(r));
+  settings.permissions.allow.push(...added);
+  if (added.length) writeFileSync(SETTINGS, JSON.stringify(settings, null, 2) + "\n");
+  console.log(`project ${name} registered`);
+  console.log(`  kit files created: ${created.length ? created.map((f) => f.split("\\").join("/")).join(", ") : "none"}`);
+  if (kept.length) console.log(`  kit files already present (left untouched): ${kept.length}`);
+  console.log(`  git allow rules added to .claude/settings.json: ${added.length} (commit that file so the team shares them)`);
+  console.log(`  next: fill the placeholders in repos/${name}/CLAUDE.md, then /eng-start <KEY> ${name}`);
+} else {
+  fail("usage: eng-project.mjs add <name> [--no-kit] | list");
+}

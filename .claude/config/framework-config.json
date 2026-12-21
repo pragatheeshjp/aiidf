@@ -1,0 +1,26 @@
+{
+  "name": "aiidf",
+  "version": "0.3.0",
+  "commandPrefix": "eng",
+  "directories": { "artifacts": "artifacts", "repos": "repos", "kit": "project-kit" },
+  "stages": ["started", "planned", "plan-approved", "implementing", "reviewing", "pr-open", "closed", "quick"],
+  "gate": {
+    "description": "Edit tools may change files under repos/<project>/ only for the active ticket's project, after its plan is approved (or in quick mode, within the quick limits). Paths listed in exempt (relative to the project) are always editable.",
+    "exempt": ["docs/", "README.md", "CLAUDE.md"],
+    "tools": ["Edit", "Write", "MultiEdit", "NotebookEdit"]
+  },
+  "quick": {
+    "description": "Small-fix path: no plan, but limited in size and scope. Still goes through review, PR and CI.",
+    "maxFiles": 5,
+    "forbiddenPrefixes": ["supabase/", ".github/workflows/"],
+    "forbiddenSegments": ["auth", "migrations", "payments", "billing"]
+  },
+  "projectGitAllow": ["status", "diff", "log", "show", "branch", "switch", "checkout -b", "add"],
+  "budgets": {
+    "alwaysOnBytesWarn": 12000, "alwaysOnBytesError": 16000,
+    "commandBytesWarn": 6000, "commandBytesError": 10000,
+    "agentBytesWarn": 5000, "agentBytesError": 8000,
+    "skillBytesWarn": 4000, "skillBytesError": 7000,
+    "skillDescriptionCharsWarn": 4000, "skillDescriptionCharsError": 6000
+  }
+}

@@ -1,0 +1,11 @@
+# Core workflow
+- **Ticket flow.** `/eng-start <KEY> <project>` (read ticket, clarify, plan, risk, approval) → `/eng-implement` → `/eng-review` → `/eng-pr`. Small fixes: `/eng-quick`. Where am I: `/eng-status`. New project: `/eng-project`.
+- **One ticket, one project.** A ticket belongs to one folder under `repos/`. Do not change another project in the same ticket.
+- **Stage gate.** Files under `repos/<project>/` are edited only for the active ticket's project, after its plan is approved or in quick mode within its limits (the project's `docs/`, `README.md` and `CLAUDE.md` are always editable). Ticket state lives in `artifacts/<KEY>/state.json` and changes only through `node .claude/hooks/eng-state.mjs ...`. Never edit state files yourself, never approve a plan or grant quick mode yourself, and when a hook or permission blocks you, stop and ask.
+- **Where files go.** Product code, tests and migrations in `repos/<project>/`. Ticket working files (plan, reviews, PR text) in `artifacts/<KEY>/` (local, git-ignored). Lasting project knowledge (architecture, ADRs) in `repos/<project>/docs/`.
+- **Knowledge first.** Before assuming how a product works, read its `CLAUDE.md`, its `docs/` and the code. If it is not there, say so instead of guessing.
+- **Standards** for each area are in `.claude/rules/` and load automatically when you read or edit matching files; follow them.
+- **Running things.** Project commands as `cd repos/<project> && <command>`; git as `git -C repos/<project> ...`.
+- Search before reading. Read only what you need. Do not read lockfiles, `dist/`, `.next/`, `node_modules/` or generated code.
+- Tests first for new behaviour and every bug fix. Iterate with the affected tests; run the full suite before review.
+- Keep diffs small and focused. No unrelated refactors. A material scope change means a revised plan and a new approval.

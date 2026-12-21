@@ -1,0 +1,15 @@
+---
+name: team-code-review
+description: Review a git diff against the plan and the team standards for correctness, security, tests, error handling, architecture and maintainability, with evidence for every finding. Use for reviewing a branch or pull request before human review.
+---
+
+# team-code-review
+
+AI review is **not authoritative**; it prepares human review and never replaces CI or the human reviewers.
+1. **Scope by diff:** `git -C repos/<project> diff --stat <base>...HEAD`, then `git -C repos/<project> diff <base>...HEAD` for the files that matter. Do not re-read the whole repo.
+2. **Context:** the ticket's `artifacts/<KEY>/plan.md` (criteria, approach, risk level) and the standards in `.claude/rules/` for the touched areas (`docs/coding-standards.md` has the full text).
+3. **Check, in this order:** does it meet every acceptance criterion? correctness and edge cases; security (input validation, authz, RLS, secrets, injection); error handling and logging; tests (does each criterion have a test that could fail? any weakened or skipped tests?); data and migration safety; architecture (layering, dependency direction, duplication); performance traps (N+1, unbounded queries); naming and readability; changes outside the plan's scope.
+4. **Evidence rule:** every finding names `file:line`, quotes the code, states the concrete failure (input, state, wrong result) and a suggested fix. Drop anything you cannot demonstrate; label a hunch "question".
+5. **Severity:** BLOCKER (bug, vulnerability, missing criterion), MAJOR (likely defect, missing test), MINOR (maintainability), NIT. Report counts per severity first.
+6. **Also report** what you did not check and which gates remain (human review, CI).
+Write `artifacts/<KEY>/review.md` from `.claude/templates/review-template.md`. Do not modify code during review.

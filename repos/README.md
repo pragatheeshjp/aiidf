@@ -1,2 +1,9 @@
 # repos/
-One folder per product project, each its own git repo: `git clone <project-remote-url> repos/<project>`. This folder is tracked by AIIDF only through this README; the projects themselves are ignored. Claude works on code here from the framework folder; see engineering-framework/CLAUDE.md. Not part of any framework git repo.
+
+One folder per product, each its own git repository. Clone or create a project here, then register it:
+
+```
+git clone <url> repos/<name>          # or: git init -b main repos/<name>
+node .claude/hooks/eng-project.mjs add <name>
+```
+Registration copies the missing files from `project-kit/` (CLAUDE.md templates, CI workflows, PR template, CODEOWNERS) and allows read-only git for that repo. The contents of this folder are ignored by the AIIDF repository; each project is committed in its own repo.

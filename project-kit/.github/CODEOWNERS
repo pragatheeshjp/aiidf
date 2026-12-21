@@ -1,0 +1,8 @@
+# Replace the placeholders with real GitHub users or teams. The last matching pattern wins.
+# Everything needs one reviewer from the team; the sensitive paths below also need the tech lead.
+*                    @your-org/engineers
+/.claude/            @your-org/tech-lead
+/.github/            @your-org/tech-lead
+/CLAUDE.md           @your-org/tech-lead
+/supabase/           @your-org/engineers @your-org/tech-lead
+/apps/api/src/auth/  @your-org/engineers @your-org/tech-lead

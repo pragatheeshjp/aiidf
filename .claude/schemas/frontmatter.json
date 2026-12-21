@@ -1,0 +1,7 @@
+{
+  "version": "1.0.0",
+  "note": "Frontmatter rules used by .claude/validation/check-framework.mjs. Keys are the Claude Code frontmatter keys verified against the docs (skills.md, sub-agents.md).",
+  "command": { "required": ["description"], "namePrefix": "eng-", "descriptionMax": 250 },
+  "agent": { "required": ["name", "description", "tools", "model"], "models": ["sonnet", "opus", "haiku", "fable", "inherit"], "descriptionMax": 400 },
+  "skill": { "required": ["name", "description"], "descriptionMax": 400 }
+}

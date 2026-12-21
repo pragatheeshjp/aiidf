@@ -1,0 +1,55 @@
+# Plan: {{KEY}} {{TITLE}}
+
+Project: `repos/{{PROJECT}}` · Type: {{feature | bugfix | chore}} · Risk: {{STANDARD | HIGH}} · Source: {{Jira URL or "manual"}} · Status: {{DRAFT | APPROVED}}
+
+## Goal
+{{One or two sentences: the outcome and who benefits.}}
+
+## Acceptance criteria
+<!-- Numbered and testable. Copy the ticket's criteria, rewrite vague ones, add implied ones marked (inferred). -->
+1. {{criterion}}
+
+## Open questions
+| # | Question | Why it matters | Answer | Status (OPEN / ANSWERED / ASSUMED) |
+|---|---|---|---|---|
+
+## Risk checklist
+<!-- One row per trigger in .claude/config/risk.json. Any yes or unsure means HIGH. -->
+| Trigger | Answer (yes / no / unsure) | Evidence |
+|---|---|---|
+| auth | | |
+| data | | |
+| contract | | |
+| money | | |
+| rollback | | |
+| spread | | |
+
+## Approach
+{{The simplest design that meets every criterion, and why. Alternatives rejected, one line each. Link ADRs or docs/.}}
+
+## Changes
+| # | File / area | Change | Criteria covered |
+|---|---|---|---|
+| 1 | `{{path relative to the project}}` ({{new | modified}}) | {{what}} | AC {{n}} |
+
+## Tests
+| Level | What | Covers | Test files |
+|---|---|---|---|
+| unit | {{}} | AC {{n}} | `{{path}}` |
+
+Gate targets for this risk level: coverage on changed lines {{n}}%, integration {{}}, e2e {{}}.
+
+## Data and contract changes
+{{Migrations, RLS policies, API changes; or "none".}}
+
+## Rollback
+{{How to revert, and what would be lost.}}
+
+## Out of scope
+- {{item}}
+
+## Log
+<!-- Dated one-liners: decisions, Jira comments posted, degraded steps. -->
+
+## Approval
+Recorded only by `node .claude/hooks/eng-state.mjs approve-plan` after the developer approves the permission prompt. Do not mark this plan approved by editing this file.

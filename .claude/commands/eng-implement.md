@@ -1,0 +1,30 @@
+---
+description: Implement the approved plan (or a quick fix) test-first in the ticket's project, then verify with real lint, typecheck, test and build output.
+argument-hint: [JIRA-KEY]
+allowed-tools: Read Glob Grep Skill Agent
+disable-model-invocation: true
+---
+
+# /eng-implement
+
+Arguments: `$ARGUMENTS` (optional ticket key; default is the active ticket)
+
+## Steps
+1. **Precondition.** `node .claude/hooks/eng-state.mjs status` gives the ticket's project. The plan must be approved, or the ticket must be in quick mode. Otherwise output `[DEGRADED:missing-precondition:command.eng-implement] ...` and point to `/eng-start`. Stop.
+2. **Know the project.** Read `repos/<project>/CLAUDE.md` for its exact commands. Run them as `cd repos/<project> && <command>`.
+3. **Branch.** `git -C repos/<project> branch --show-current`. If on `main`, create `feature/<KEY>-short-desc` or `bugfix/<KEY>-short-desc` with `git -C repos/<project> switch -c <branch>`. Never work on `main`.
+4. **Stage.** `node .claude/hooks/eng-state.mjs set-stage implementing`.
+5. **Work slice by slice** from `artifacts/<KEY>/plan.md` (quick mode: the one small fix described in the reason):
+   - **Tests first.** Write the tests for the slice (`testing` skill) and run them: they must fail for the right reason. Bug fixes start from the failing regression test.
+   - **Implement** the smallest change that makes them pass. The standards for each area load automatically from `.claude/rules/` when you open matching files; follow them.
+   - **Check** after each slice: lint, typecheck and the affected tests. Fix until green.
+   - **Commit** the finished slice: `git -C repos/<project> add <files>` then `git -C repos/<project> commit -m "<type>(<KEY>): ..."` (a permission prompt appears for the commit).
+   For a large independent slice you may delegate to the `developer` agent, and test-writing to the `testing-agent`; otherwise work in this session so the developer can follow.
+6. **Stay in scope and in the project.** If the plan is wrong or incomplete, stop and say what you found. A material change needs `revoke-plan`, a revised plan and a new approval via `/eng-start`. In quick mode, if the gate says the limit is reached, stop: the developer can promote the ticket.
+7. **Verify everything once:** lint, typecheck, the full test suite with coverage, and the build. Quote the exact commands and real results. Compare coverage on changed lines with the level's target in `.claude/config/gates.json`. Anything that cannot run is `[DEGRADED:...]`, not passed.
+8. **Docs.** If behaviour, a contract, the schema or setup changed, update the project's docs in the same branch (`documentation-generation` skill), including an ADR for any lasting decision.
+9. **Report:** slices done, files changed, the verification results, what was not run, open concerns. Next step: `/eng-review`.
+
+## Rules
+- Never weaken, skip or delete a test to get green. Never touch `.env*`, lockfiles by hand, or the database of anything but the local stack.
+- If a hook or permission blocks you, stop and ask; do not try another way.

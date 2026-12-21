@@ -1,0 +1,13 @@
+{
+  "version": "2.0.0",
+  "method": "Two levels. A ticket is HIGH if ANY trigger is answered yes or unsure; otherwise STANDARD. Answer each trigger with evidence in the plan's risk checklist. When evidence is thin, answer unsure.",
+  "levels": ["STANDARD", "HIGH"],
+  "triggers": [
+    { "id": "auth", "question": "Does it touch authentication, authorisation, RLS policies, secrets or crypto?" },
+    { "id": "data", "question": "Does it change or migrate existing data, or make a destructive schema change (drop, rename, type change, backfill)?" },
+    { "id": "contract", "question": "Does it change a public API or event contract in a breaking way?" },
+    { "id": "money", "question": "Does it touch payments, billing, money calculations or anything with legal/compliance impact?" },
+    { "id": "rollback", "question": "Would it be hard to roll back (irreversible effects, data loss, external side effects)?" },
+    { "id": "spread", "question": "Does it change more than three deployable parts at once (web, API, database, jobs) or shared foundations (auth middleware, base layout, shared package APIs)?" }
+  ]
+}
