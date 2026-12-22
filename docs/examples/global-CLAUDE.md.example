@@ -1,0 +1,18 @@
+# ~/.claude/CLAUDE.md: my preferences for every project
+<!--
+Optional. Copy to your user folder (Windows: C:\Users\<you>\.claude\CLAUDE.md,
+macOS/Linux: ~/.claude/CLAUDE.md) and edit. It loads in every Claude Code session,
+in every folder, before the project's own CLAUDE.md. It is never committed.
+
+Allowed: how you like answers written, your language, your editor and OS habits.
+Never:   secrets or tokens; project-specific rules (those belong in the project's CLAUDE.md);
+         anything that tells Claude to skip approvals, tests, reviews or the AIIDF gate.
+         When this file and the team standard disagree, the team standard wins.
+Keep it under about 20 lines: it is added to every session's context.
+-->
+
+## How I like to work
+- Answer briefly; lead with the result, then the detail.
+- Use British English in prose and comments.
+- I use Windows with Git Bash and VS Code.
+- Before a large change, tell me which files you will touch.

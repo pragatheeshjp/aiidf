@@ -7,13 +7,13 @@ How Claude Code is configured in this workspace, what each file does, and what t
 | Level | File | Loaded | Committed | Use for |
 |---|---|---|---|---|
 | Organisation | Managed `CLAUDE.md` deployed by IT (Windows `C:\Program Files\ClaudeCode\`, macOS `/Library/Application Support/ClaudeCode/`, Linux `/etc/claude-code/`) | Every session, cannot be excluded | n/a | Company-wide rules. Not used at our size. |
-| User | `~/.claude/CLAUDE.md` | Every session | No | Personal preferences across all projects |
+| User | `~/.claude/CLAUDE.md` | Every session | No | Personal preferences across all projects (example: `docs/examples/global-CLAUDE.md.example`) |
 | Workspace | `CLAUDE.md` (AIIDF root) | At launch | Yes (AIIDF repo) | How the workspace and its projects are used. Keep very short. |
 | Project | `repos/<project>/CLAUDE.md` | When Claude reads or edits a file in that project | Yes (project repo) | Stack, exact commands, architecture, Jira key. Keep under ~150 lines. |
 | Module | `repos/<project>/apps/web/CLAUDE.md`, `.../apps/api/CLAUDE.md`, `.../supabase/CLAUDE.md` | When Claude reads or edits a file in that folder | Yes (project repo) | Short module-specific notes |
 | Always-on rules | `.claude/rules/*.md` without `paths:` | At launch | Yes | Workflow, git and Jira, security, definition of done, degraded mode |
 | Path-scoped rules | `.claude/rules/*.md` with `paths:` frontmatter | When Claude reads, writes or edits a matching file | Yes | Coding standards per area (frontend, API, database, tests, Docker/CI), matched in every project through `repos/*/...` globs |
-| Personal, per repo | `CLAUDE.local.md` | At launch, read after `CLAUDE.md` | **No** (not ignored automatically; our `.gitignore` covers it) | Local URLs, personal notes |
+| Personal, per repo | `CLAUDE.local.md` | At launch, read after `CLAUDE.md` | **No** (not ignored automatically; our `.gitignore` covers it) | Local URLs, personal notes (example: `docs/examples/CLAUDE.local.md.example`; rules in handbook §9a) |
 | Imports | `@path/to/file.md` inside a CLAUDE.md | With the importing file | Yes | Pulling in a longer document; avoid for large files, they load every session |
 
 Rules of thumb: anything needed in every session goes in the root file or an always-on rule and must stay short; anything specific to an area goes in a path-scoped rule or a module file; anything that must be enforced goes in a hook, a permission rule or CI, not in prose. Launch `claude` from the AIIDF root so all of this applies; a project opened on its own gets none of it. Check what loaded with `/memory` and `/context`.

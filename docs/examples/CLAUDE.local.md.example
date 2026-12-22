@@ -1,0 +1,20 @@
+# CLAUDE.local.md: my personal notes for this workspace
+<!--
+Optional. Copy to C:\AIIDF\CLAUDE.local.md (or repos/<project>/CLAUDE.local.md) and edit.
+It is git-ignored and loads after the shared CLAUDE.md, for you only.
+
+Allowed: local ports and URLs, your machine's quirks, which projects you work on, personal shortcuts.
+Never:   secrets, tokens, passwords, connection strings, customer data;
+         anything that weakens or overrides the team rules (gate, approvals, security, definition of done).
+If a note would help everyone, put it in the shared CLAUDE.md or a rule through a PR instead.
+Keep it short: every line is read in every session.
+-->
+
+## My setup
+- I mostly work on: `repos/shop`, `repos/billing`
+- Local web app: http://localhost:3000 · API: http://localhost:4000 · Supabase Studio: http://localhost:54323
+- My Docker runs slowly: start only the services I need (`docker compose up api db`).
+
+## My preferences
+- Show the plan summary as a short bullet list before asking for approval.
+- When a test fails, show the first failing assertion only, not the full log.

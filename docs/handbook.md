@@ -29,6 +29,7 @@ The framework exists once and applies to every project. It only applies when Cla
 5. Run `claude` in the AIIDF root and accept the trust dialog (until you do, the `allow` rules are ignored; hooks and `deny` rules apply anyway). Approve the two MCP servers, then `/mcp` → atlassian → log in.
 6. Check: `/memory`, `/permissions`, `/hooks`, `/mcp`, and `node .claude/hooks/eng-project.mjs list`.
 7. Smoke test: ask Claude to read a `.env` file and to run `rm -rf dist`. Both must be blocked.
+8. Optional: personal instruction files (§9a).
 
 **Adding a project** (once per project, by one person): `/eng-project <name> [git-url]`. It clones or creates `repos/<name>`, copies the missing `project-kit/` files into it and allows read-only git for that repository in `.claude/settings.json`. Then fill the placeholders in `repos/<name>/CLAUDE.md`, replace the teams in its `.github/CODEOWNERS`, apply `docs/branch-protection.md` in GitHub, and commit: the kit files in the project repository, the settings change in the AIIDF repository.
 
@@ -122,6 +123,21 @@ Keep it this way: detail goes into path-scoped rules, skills, a project's `CLAUD
 - Model choice: the workspace default is Sonnet; planning, review and root-cause agents use Opus. Switch with `/model` when a task needs more.
 - Sprint fit, roles, metrics and the rollout roadmap: `docs/methodology.md`.
 - **Ready:** clear goal and criteria, questions answered or listed, risk level known. **Done:** criteria met with evidence, tests written first and green, coverage target met, review findings resolved, CI green, merged by a human, Jira updated, docs current.
+
+## 9a. Personal instruction files (optional)
+Two files are yours alone; neither is committed and neither is needed to follow the workflow.
+
+| File | Loads | Use it for | Example |
+|---|---|---|---|
+| `~/.claude/CLAUDE.md` (global) | Every session, every folder, before the workspace `CLAUDE.md` | How you like answers written, language, OS and editor habits | `docs/examples/global-CLAUDE.md.example` |
+| `CLAUDE.local.md` in `AIIDF/` or `repos/<project>/` (local) | With the shared `CLAUDE.md` of that folder (git-ignored) | Local ports and URLs, your machine's quirks, the projects you work on | `docs/examples/CLAUDE.local.md.example` |
+
+Rules for both:
+- **Never** secrets, tokens, connection strings or customer data.
+- **Never** instructions that weaken the team standard (skip approvals, tests, review or the gate). When they disagree, the shared files win; hooks and permissions enforce the guardrails whatever these files say.
+- Keep them short (under about 20 lines): every line costs context in every session.
+- A note that would help everyone belongs in the shared `CLAUDE.md`, a rule or a skill, through a PR.
+- `/memory` shows which of these files are loaded.
 
 ## 10. Changing the framework
 Everything is in `.claude/` and reviewed like code. Before committing a change run `node .claude/validation/check-framework.mjs` (JSON, frontmatter, size budgets, hook wiring, references, the project kit; `--inventory` prints the counts). Any hook change needs its payload tests re-run, with allowed and blocked cases. Test behaviour in a scratch copy that is trusted and not under a Claude session-scratchpad path. Do not state Claude Code behaviour without checking the docs. Changes to `project-kit/` reach existing projects only when someone copies them over.
