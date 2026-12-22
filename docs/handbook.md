@@ -2,7 +2,7 @@
 
 How our team (5 to 8 developers) builds software with Claude Code. One workspace, several product repositories, one workflow, a few hard guardrails. Stack: Next.js / React / TypeScript, Node.js + Express, Supabase / PostgreSQL, Docker, GitHub Actions, Jira.
 
-Companion pages: `docs/workflow.md` (Jira to GitHub, with diagram), `docs/agents.md` (agent architecture), `docs/configuration.md` (what each config file does), `docs/security.md` (permission policy and governance), `docs/coding-standards.md` (the full standards), `docs/methodology.md` (sprint fit and rollout), `docs/integrations.md` (MCP, plugins, tooling), `docs/branch-protection.md`.
+Companion pages: `docs/workflow.md` (Jira to GitHub, with diagram), `docs/token-optimization.md` (tokens, context and cost), `docs/agents.md` (agent architecture), `docs/configuration.md` (what each config file does), `docs/security.md` (permission policy and governance), `docs/coding-standards.md` (the full standards), `docs/methodology.md` (sprint fit and rollout), `docs/integrations.md` (MCP, plugins, tooling), `docs/branch-protection.md`.
 
 Facts about Claude Code were checked against its documentation and tested with Claude Code 2.1.353 on Windows 11. **UNVERIFIED** marks what was not.
 
@@ -112,6 +112,7 @@ The rule globs assume the standard project layout (`apps/web`, `apps/api`, `pack
 - **When you work in a project:** that project's `CLAUDE.md` and the `CLAUDE.md` of the folder you are in, the path-scoped rules matching the files touched, a skill's body when used, a command's body when you run it.
 - **Never automatically:** `docs/`, templates, config, other projects.
 Keep it this way: detail goes into path-scoped rules, skills, a project's `CLAUDE.md` or `docs/`, not into the workspace `CLAUDE.md`. The validator enforces size budgets.
+- **Measured:** an 8-ticket epic cost about $2 per STANDARD ticket and $5 to $8 per HIGH ticket at API prices; one ticket per session cuts about 11%. Full guide: `docs/token-optimization.md`; measure a session with `node .claude/scripts/session-metrics.mjs`.
 
 ## 9. Working agreements
 - Always open Claude Code in the AIIDF folder, never in a project folder.
@@ -168,5 +169,6 @@ Everything is in `.claude/` and reviewed like code. Before committing a change r
 | 7 Agent architecture | `docs/agents.md` |
 | 8 Coding standards and methodology | `docs/coding-standards.md`, `docs/methodology.md`, `docs/branch-protection.md`, `project-kit/` (CI, PR template, CODEOWNERS) |
 | 9 Development workflow | `docs/workflow.md` |
+| 10 Token optimisation guide | `docs/token-optimization.md`, `.claude/scripts/session-metrics.mjs` |
 | 11 Security guidelines | `docs/security.md` |
-| 1 Platform evaluation, 10 Token optimisation guide, 12 POC, 13 Demo | not written yet |
+| 1 Platform evaluation, 12 POC write-up, 13 Demo | not written yet |

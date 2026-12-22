@@ -1,0 +1,161 @@
+#!/usr/bin/env node
+// Token, cost and context report for one Claude Code session (main session plus its subagents).
+// Usage (from the AIIDF root):
+//   node .claude/scripts/session-metrics.mjs                 latest session of this workspace
+//   node .claude/scripts/session-metrics.mjs list            recent sessions of this workspace
+//   node .claude/scripts/session-metrics.mjs <id|file.jsonl> [--json]
+// Reads only the local transcripts in ~/.claude/projects/; sends nothing anywhere.
+// Costs are API list prices: on a subscription plan they show relative cost, not a bill.
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+
+// $ per million tokens (API list prices, cached 2026-11-03). write5m = 1.25x input, write1h = 2x input.
+const PRICES = {
+  'claude-fable-5-2': { in: 8, out: 40, read: 0.2 },
+  'claude-opus-5-5': { in: 4, out: 20, read: 0.2 },
+  'claude-sonnet-5-5': { in: 2, out: 10, read: 0.1 },
+  'claude-haiku-5-5': { in: 0.1, out: 0.5, read: 0.01 },
+};
+
+const asJson = process.argv.includes('--json');
+const arg = process.argv.slice(2).find((a) => !a.startsWith('--'));
+// Claude Code stores transcripts per launch folder: C:\AIIDF -> ~/.claude/projects/C--AIIDF
+const projDir = path.join(os.homedir(), '.claude', 'projects', process.cwd().replace(/[:\\/.]/g, '-'));
+const sessions = () => (fs.existsSync(projDir) ? fs.readdirSync(projDir).filter((n) => n.endsWith('.jsonl'))
+  .map((n) => ({ n, p: path.join(projDir, n), m: fs.statSync(path.join(projDir, n)).mtimeMs, s: fs.statSync(path.join(projDir, n)).size }))
+  .sort((a, b) => b.m - a.m) : []);
+if (arg === 'list') {
+  for (const s of sessions().slice(0, 15)) console.log(`${new Date(s.m).toISOString().slice(0, 16)}  ${(s.s / 1024).toFixed(0).padStart(6)} KB  ${s.n.replace('.jsonl', '')}`);
+  process.exit(0);
+}
+let file = arg;
+if (!file) file = sessions().find((s) => s.s > 20000)?.p; // latest real session (skip tiny ones)
+else if (!fs.existsSync(file)) file = path.join(projDir, file.replace(/\.jsonl$/, '') + '.jsonl');
+if (!file || !fs.existsSync(file)) { console.error(`No transcript found (looked in ${projDir}). Run from the AIIDF root or pass a .jsonl path.`); process.exit(2); }
+
+function readLines(f) {
+  return fs.readFileSync(f, 'utf8').split('\n').filter(Boolean).map((l) => { try { return JSON.parse(l); } catch { return null; } }).filter(Boolean);
+}
+
+function emptyUsage() { return { calls: 0, input: 0, output: 0, thinking: 0, cacheRead: 0, write5m: 0, write1h: 0, cost: 0 }; }
+
+function addUsage(acc, model, u) {
+  const p = PRICES[model] || PRICES['claude-sonnet-5-5'];
+  const cc = u.cache_creation || {};
+  let w5 = cc.ephemeral_5m_input_tokens ?? 0;
+  let w1 = cc.ephemeral_1h_input_tokens ?? 0;
+  const totalWrite = u.cache_creation_input_tokens ?? 0;
+  if (w5 + w1 === 0 && totalWrite) w1 = totalWrite; // Claude Code uses the 1h TTL when no split is recorded
+  const inp = u.input_tokens ?? 0, out = u.output_tokens ?? 0, read = u.cache_read_input_tokens ?? 0;
+  acc.calls++; acc.input += inp; acc.output += out; acc.cacheRead += read; acc.write5m += w5; acc.write1h += w1;
+  acc.thinking += u.output_tokens_details?.thinking_tokens ?? 0;
+  acc.cost += (inp * p.in + out * p.out + read * p.read + w5 * p.in * 1.25 + w1 * p.in * 2) / 1e6;
+  return inp + read + w5 + w1; // context size of this request
+}
+
+// Collapse streamed chunks: one API response is spread over several lines that share message.id.
+function assistantCalls(lines) {
+  const byId = new Map();
+  for (const l of lines) {
+    if (l.type !== 'assistant' || !l.message?.usage) continue;
+    const id = l.message.id || l.requestId || l.uuid;
+    byId.set(id, l); // the last chunk carries the final usage
+  }
+  return [...byId.values()];
+}
+
+const main = readLines(file);
+const subDir = path.join(path.dirname(file), path.basename(file, '.jsonl'), 'subagents');
+
+// --- ticket attribution from eng-state commands in the main transcript ---
+const ticketAt = []; // [timestamp, ticket]
+const toolCounts = {};
+const spawnTicket = new Map(); // toolUseId -> ticket
+let current = '(setup)';
+let userPrompts = 0, compactions = 0;
+const ts = (l) => (l.timestamp ? Date.parse(l.timestamp) : NaN);
+for (const l of main) {
+  if (l.type === 'system' && /compact/i.test(l.subtype || '')) compactions++;
+  if (l.type === 'user' && !l.isMeta && typeof l.message?.content === 'string' && !/^<(local-command|command-|bash-)/.test(l.message.content) && !/^## Context Usage/.test(l.message.content)) userPrompts++;
+  if (l.type !== 'assistant') continue;
+  for (const c of l.message?.content || []) {
+    if (c.type !== 'tool_use') continue;
+    toolCounts[c.name] = (toolCounts[c.name] || 0) + 1;
+    const cmd = c.input?.command || '';
+    const m = cmd.match(/eng-state\.mjs\s+(init|switch|quick)\s+([A-Z][A-Z0-9]+-\d+)/);
+    if (m && m[2] !== current) { current = m[2]; ticketAt.push([ts(l), current]); }
+    if (c.name === 'Agent' || c.name === 'Task') spawnTicket.set(c.id, current);
+  }
+}
+function ticketFor(t) { let k = '(setup)'; for (const [at, tk] of ticketAt) if (at <= t) k = tk; return k; }
+
+// --- main session ---
+const totals = {}; const perTicket = {}; const perModel = {};
+const mainU = emptyUsage();
+let peakCtx = 0, lastCtx = 0;
+for (const l of assistantCalls(main)) {
+  const model = l.message.model; if (model === '<synthetic>') continue;
+  const tk = ticketFor(ts(l));
+  perTicket[tk] ||= emptyUsage(); perModel[model] ||= emptyUsage();
+  const ctx = addUsage(mainU, model, l.message.usage);
+  addUsage(perTicket[tk], model, l.message.usage); addUsage(perModel[model], model, l.message.usage);
+  peakCtx = Math.max(peakCtx, ctx); lastCtx = ctx;
+}
+
+// --- subagents ---
+const agents = [];
+if (fs.existsSync(subDir)) {
+  for (const f of fs.readdirSync(subDir).filter((n) => n.endsWith('.jsonl'))) {
+    const lines = readLines(path.join(subDir, f));
+    const metaFile = path.join(subDir, f.replace(/\.jsonl$/, '.meta.json'));
+    const meta = fs.existsSync(metaFile) ? JSON.parse(fs.readFileSync(metaFile, 'utf8')) : {};
+    const u = emptyUsage(); let peak = 0; let model = meta.model;
+    for (const l of assistantCalls(lines)) {
+      if (l.message.model === '<synthetic>') continue;
+      model = l.message.model; peak = Math.max(peak, addUsage(u, model, l.message.usage));
+      perModel[model] ||= emptyUsage(); addUsage(perModel[model], model, l.message.usage);
+    }
+    const times = lines.map(ts).filter((x) => !Number.isNaN(x));
+    const tk = spawnTicket.get(meta.toolUseId) || (meta.description?.match(/[A-Z][A-Z0-9]+-\d+/) || [])[0] || ticketFor(times[0]);
+    perTicket[tk] ||= emptyUsage();
+    for (const l of assistantCalls(lines)) if (l.message.model !== '<synthetic>') addUsage(perTicket[tk], l.message.model, l.message.usage);
+    agents.push({ type: meta.agentType, description: meta.description, ticket: tk, model, peakContext: peak, minutes: times.length ? (Math.max(...times) - Math.min(...times)) / 60000 : 0, ...u });
+  }
+}
+
+const times = main.map(ts).filter((x) => !Number.isNaN(x));
+const all = emptyUsage();
+for (const u of [mainU, ...agents]) for (const k of Object.keys(all)) all[k] += u[k];
+const report = {
+  session: path.basename(file, '.jsonl'),
+  start: new Date(Math.min(...times)).toISOString(), end: new Date(Math.max(...times)).toISOString(),
+  wallMinutes: (Math.max(...times) - Math.min(...times)) / 60000,
+  // active time: sum of gaps between transcript entries shorter than 5 minutes
+  activeMinutes: [...times].sort((a, b) => a - b).reduce((acc, t, i, s) => acc + (i && t - s[i - 1] < 300000 ? t - s[i - 1] : 0), 0) / 60000,
+  userPrompts, compactions, toolCounts,
+  mainContext: { peak: peakCtx, last: lastCtx },
+  main: mainU, subagentTotal: agents.reduce((a, s) => { for (const k of Object.keys(a)) a[k] += s[k]; return a; }, emptyUsage()),
+  total: all, perModel, perTicket, agents,
+};
+
+if (asJson) { console.log(JSON.stringify(report, null, 2)); process.exit(0); }
+
+const n = (x) => Math.round(x).toLocaleString('en-US');
+const $ = (x) => '$' + x.toFixed(2);
+const row = (name, u) => `| ${name} | ${n(u.calls)} | ${n(u.input)} | ${n(u.write5m + u.write1h)} | ${n(u.cacheRead)} | ${n(u.output)} | ${$(u.cost)} |`;
+const head = '| | API calls | Input | Cache write | Cache read | Output | Cost |\n|---|---:|---:|---:|---:|---:|---:|';
+console.log(`# Session ${report.session}\n`);
+console.log(`- Time: ${report.start} → ${report.end} (${report.wallMinutes.toFixed(0)} min)`);
+console.log(`- Active: about ${report.activeMinutes.toFixed(0)} min (gaps over 5 min left out)`);
+console.log(`- User messages: ${userPrompts} · compactions: ${compactions} · subagents: ${agents.length}`);
+console.log(`- Main context: peak ${n(peakCtx)} tokens, latest ${n(lastCtx)} tokens`);
+console.log(`- Cache hit rate (all): ${(100 * all.cacheRead / (all.cacheRead + all.input + all.write5m + all.write1h)).toFixed(1)}%\n`);
+console.log('## Totals\n' + head);
+console.log(row('Main session', mainU)); console.log(row('Subagents', report.subagentTotal)); console.log(row('**Total**', all));
+console.log('\n## By model\n' + head); for (const [m, u] of Object.entries(perModel)) console.log(row(m, u));
+console.log('\n## By ticket (main + its subagents)\n' + head); for (const [t, u] of Object.entries(perTicket)) console.log(row(t, u));
+console.log('\n## Subagents\n| Agent | Task | Ticket | Model | Calls | Peak ctx | Output | Min | Cost |\n|---|---|---|---|---:|---:|---:|---:|---:|');
+for (const a of agents.sort((x, y) => y.cost - x.cost)) console.log(`| ${a.type} | ${a.description} | ${a.ticket} | ${a.model?.replace('claude-', '')} | ${a.calls} | ${n(a.peakContext)} | ${n(a.output)} | ${a.minutes.toFixed(1)} | ${$(a.cost)} |`);
+console.log('\n## Tool calls (main)\n' + Object.entries(toolCounts).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k} ${v}`).join(' · '));
+console.log('\nCost = API list prices; cache writes priced at the 1h rate (2x input) unless the transcript records a 5m split.');
