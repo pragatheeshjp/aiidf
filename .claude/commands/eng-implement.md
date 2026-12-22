@@ -19,6 +19,7 @@ Arguments: `$ARGUMENTS` (optional ticket key; default is the active ticket)
    - **Implement** the smallest change that makes them pass. The standards for each area load automatically from `.claude/rules/` when you open matching files; follow them.
    - **Check** after each slice: lint, typecheck and the affected tests. Fix until green.
    - **Commit** the finished slice: `git -C repos/<project> add <files>` then `git -C repos/<project> commit -m "<type>(<KEY>): ..."` (a permission prompt appears for the commit).
+   **Bug fix first step:** write the regression test named in the plan, run it and show it failing for the reported reason, then record it: `node .claude/hooks/eng-state.mjs confirm-repro --test <path in the project>`. Until then the gate allows only test files.
    For a large independent slice you may delegate to the `developer` agent, and test-writing to the `testing-agent`; otherwise work in this session so the developer can follow.
 6. **Stay in scope and in the project.** If the plan is wrong or incomplete, stop and say what you found. A material change needs `revoke-plan`, a revised plan and a new approval via `/eng-start`. In quick mode, if the gate says the limit is reached, stop: the developer can promote the ticket.
 7. **Verify everything once:** lint, typecheck, the full test suite with coverage, and the build. Quote the exact commands and real results. Compare coverage on changed lines with the level's target in `.claude/config/gates.json`. Anything that cannot run is `[DEGRADED:...]`, not passed.

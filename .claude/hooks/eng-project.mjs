@@ -2,7 +2,9 @@
 // Registers a project folder under repos/ with the framework. Run by the developer (an "ask" permission).
 //
 //   node .claude/hooks/eng-project.mjs add <name> [--no-kit]   copy missing project-kit files into repos/<name>
-//                                                              and allow read-only git for that exact repo
+//                                                              and allow read-only git for that exact repo in
+//                                                              .claude/settings.local.json (personal, git-ignored:
+//                                                              each developer registers the projects they cloned)
 //   node .claude/hooks/eng-project.mjs list                    show the folders under repos/ and whether they are registered
 //
 // Clone or create the folder first:  git clone <url> repos/<name>   (or  git init -b main repos/<name>)
@@ -15,7 +17,10 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const cfg = JSON.parse(readFileSync(join(ROOT, ".claude", "config", "framework-config.json"), "utf8"));
 const REPOS = join(ROOT, cfg.directories.repos);
 const KIT = join(ROOT, cfg.directories.kit);
-const SETTINGS = join(ROOT, ".claude", "settings.json");
+const SHARED = join(ROOT, ".claude", "settings.json");
+const LOCAL = join(ROOT, ".claude", "settings.local.json");
+const readJson = (f) => (existsSync(f) ? JSON.parse(readFileSync(f, "utf8")) : {});
+const allowOf = (f) => readJson(f).permissions?.allow ?? [];
 const NAME_RE = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
 const fail = (m) => {
   process.stderr.write(`eng-project: ${m}\n`);
@@ -32,7 +37,7 @@ function walk(dir) {
 
 const [cmd, name, ...rest] = process.argv.slice(2);
 if (cmd === "list") {
-  const allow = JSON.parse(readFileSync(SETTINGS, "utf8")).permissions.allow;
+  const allow = [...allowOf(SHARED), ...allowOf(LOCAL)];
   const dirs = isDir(REPOS) ? readdirSync(REPOS).filter((d) => isDir(join(REPOS, d))) : [];
   if (!dirs.length) console.log("no project folders under repos/ yet");
   for (const d of dirs) {
@@ -58,14 +63,17 @@ if (cmd === "list") {
       created.push(rel);
     }
   }
-  const settings = JSON.parse(readFileSync(SETTINGS, "utf8"));
+  const settings = readJson(LOCAL);
+  settings.permissions ??= {};
+  settings.permissions.allow ??= [];
   const added = rulesFor(name).filter((r) => !settings.permissions.allow.includes(r));
   settings.permissions.allow.push(...added);
-  if (added.length) writeFileSync(SETTINGS, JSON.stringify(settings, null, 2) + "\n");
+  if (added.length) writeFileSync(LOCAL, JSON.stringify(settings, null, 2) + "\n");
   console.log(`project ${name} registered`);
   console.log(`  kit files created: ${created.length ? created.map((f) => f.split("\\").join("/")).join(", ") : "none"}`);
   if (kept.length) console.log(`  kit files already present (left untouched): ${kept.length}`);
-  console.log(`  git allow rules added to .claude/settings.json: ${added.length} (commit that file so the team shares them)`);
+  console.log(`  read-only git rules added to .claude/settings.local.json (personal): ${added.length}`);
+  if (created.length) console.log(`  commit the new kit files in repos/${name} so the team shares them`);
   console.log(`  next: fill the placeholders in repos/${name}/CLAUDE.md, then /eng-start <KEY> ${name}`);
 } else {
   fail("usage: eng-project.mjs add <name> [--no-kit] | list");

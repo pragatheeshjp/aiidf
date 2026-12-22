@@ -1,7 +1,10 @@
-# CI for the standard monorepo (apps/web, apps/api, supabase/). Jobs skip until a package.json exists.
-# Adjust the npm script names to your package.json. All third-party actions are pinned to full commit SHAs
-# (verified against their release tags on 2026-12-21); update them through Dependabot, never to a moving tag.
-# NOT yet run in GitHub Actions: validate on a pilot repository before relying on it.
+# Standard CI for our pnpm monorepos (apps/web, apps/api, packages/, supabase/).
+# Required checks for branch protection: verify, dependency audit, secret scan.
+# Opt-in jobs (repository Settings > Variables): RUN_DEPENDENCY_REVIEW, RUN_INTEGRATION, RUN_E2E = true.
+# Script contract in package.json: format:check, lint, typecheck, test:coverage, build;
+# optional test:integration, test:e2e. Node version from .nvmrc.
+# Third-party actions are pinned to full commit SHAs (resolved from release tags 2026-12-22, run green in a
+# pilot repository); Dependabot updates them. Never use a moving tag.
 name: CI
 
 on:
@@ -14,7 +17,7 @@ permissions:
 
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
   detect:
@@ -29,10 +32,11 @@ jobs:
           persist-credentials: false
       - id: check
         run: |
-          if [ -f package.json ]; then echo "ready=true" >> "$GITHUB_OUTPUT"; else echo "ready=false" >> "$GITHUB_OUTPUT"; echo "No package.json yet: project jobs are skipped."; fi
+          if [ -f package.json ] && [ -f pnpm-lock.yaml ]; then echo "ready=true" >> "$GITHUB_OUTPUT"
+          else echo "ready=false" >> "$GITHUB_OUTPUT"; echo "No package.json + pnpm-lock.yaml yet: build jobs are skipped."; fi
 
   verify:
-    name: verify (lint, typecheck, test, build)
+    name: verify (format, lint, typecheck, test, build)
     needs: detect
     if: needs.detect.outputs.ready == 'true'
     runs-on: ubuntu-latest
@@ -41,15 +45,17 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: lts/*
-          cache: npm
-      - run: npm ci
-      - run: npm run lint
-      - run: npm run typecheck
-      - run: npm test -- --coverage
-      - run: npm run build
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm format:check
+      - run: pnpm lint
+      - run: pnpm typecheck
+      - run: pnpm test:coverage
+      - run: pnpm build
 
   audit:
     name: dependency audit
@@ -61,17 +67,66 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: lts/*
-          cache: npm
-      - run: npm ci --ignore-scripts
-      - run: npm audit --audit-level=high --omit=dev
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile --ignore-scripts
+      - run: pnpm audit --audit-level high
+
+  # Runs even without package.json: secrets can be committed in any repository.
+  secret-scan:
+    name: secret scan
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      # Updated by hand (Dependabot does not track these): take the version and the SHA-256 of
+      # gitleaks_<version>_linux_x64.tar.gz from the release's checksums file.
+      GITLEAKS_VERSION: "8.30.1"
+      GITLEAKS_SHA256: "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb"
+      EVENT_NAME: ${{ github.event_name }}
+      BASE_SHA: ${{ github.event.pull_request.base.sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Install gitleaks (hash-checked before extraction)
+        run: |
+          set -euo pipefail
+          url="https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          curl --fail --silent --show-error --location --proto '=https' --output "$RUNNER_TEMP/gitleaks.tar.gz" "$url"
+          echo "${GITLEAKS_SHA256}  $RUNNER_TEMP/gitleaks.tar.gz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/gitleaks.tar.gz" -C "$RUNNER_TEMP" gitleaks
+      - name: Scan commits for secrets
+        run: |
+          set -euo pipefail
+          if [ "$EVENT_NAME" = "pull_request" ]; then
+            [[ "$BASE_SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "invalid base sha"; exit 1; }
+            # A PR must not weaken its own scan: use the BASE commit's .gitleaks.toml (or the default rules),
+            # and ignore the PR's .gitleaksignore and inline gitleaks:allow comments.
+            config="$RUNNER_TEMP/gitleaks-config.toml"
+            if git cat-file -e "${BASE_SHA}:.gitleaks.toml" 2>/dev/null; then
+              git show "${BASE_SHA}:.gitleaks.toml" > "$config"
+            else
+              printf '[extend]\nuseDefault = true\n' > "$config"
+            fi
+            mkdir -p "$RUNNER_TEMP/no-ignore"
+            args=(--redact --no-banner --config "$config" --gitleaks-ignore-path "$RUNNER_TEMP/no-ignore" --ignore-gitleaks-allow)
+            range="${BASE_SHA}..HEAD"
+            "$RUNNER_TEMP/gitleaks" git "${args[@]}" --log-opts="$range" .
+            # Merge commits only show their diff with -m: a secret can hide in a merge.
+            "$RUNNER_TEMP/gitleaks" git "${args[@]}" --log-opts="-m --first-parent $range" .
+          else
+            "$RUNNER_TEMP/gitleaks" git --redact --no-banner --log-opts="HEAD" .
+          fi
 
   dependency-review:
     name: dependency review
+    # Opt-in: needs the dependency graph (Settings > Code security), then RUN_DEPENDENCY_REVIEW = true.
     needs: detect
-    if: needs.detect.outputs.ready == 'true' && github.event_name == 'pull_request'
+    if: needs.detect.outputs.ready == 'true' && github.event_name == 'pull_request' && vars.RUN_DEPENDENCY_REVIEW == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -84,7 +139,7 @@ jobs:
 
   integration:
     name: integration (local Supabase)
-    # Enable per repository: Settings > Variables > RUN_INTEGRATION = true
+    # Opt-in: RUN_INTEGRATION = true. Runs test:integration against a throwaway local Supabase.
     needs: detect
     if: needs.detect.outputs.ready == 'true' && vars.RUN_INTEGRATION == 'true'
     runs-on: ubuntu-latest
@@ -93,14 +148,37 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: lts/*
-          cache: npm
+          node-version-file: .nvmrc
+          cache: pnpm
       - uses: supabase/setup-cli@689adcfb80d947100a1eab127289b97d1fb07b13 # v3.2.0
         with:
-          version: latest
+          version: "3.7.0" # exact CLI version, updated by hand
       - run: supabase start
       - run: supabase db reset
-      - run: npm ci
-      - run: npm run test:integration
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm run --if-present test:integration
+
+  e2e:
+    name: e2e (Playwright)
+    # Opt-in: RUN_E2E = true. Runs on main and on PRs labelled "e2e" (critical journeys, HIGH risk).
+    needs: detect
+    if: >-
+      needs.detect.outputs.ready == 'true' && vars.RUN_E2E == 'true' &&
+      (github.event_name == 'push' || contains(github.event.pull_request.labels.*.name, 'e2e'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec playwright install --with-deps chromium
+      - run: pnpm run --if-present test:e2e

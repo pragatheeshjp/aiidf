@@ -1,8 +1,25 @@
 {
-  "version": "2.0.0",
+  "version": "2.1.0",
   "note": "Quality gates per risk level. Coverage is on changed lines. Nothing here is satisfied by AI output alone: CI and the named humans remain required.",
-  "always": ["lint", "typecheck", "build", "unit_tests_pass", "secret_scan", "dependency_scan", "ci_green", "ai_code_review", "ai_security_review"],
-  "never_automatic": ["plan_approval", "quick_mode_consent", "merge", "release", "production_deploy", "jira_comment_or_transition_without_approval"],
+  "always": [
+    "lint",
+    "typecheck",
+    "build",
+    "unit_tests_pass",
+    "secret_scan",
+    "dependency_scan",
+    "ci_green",
+    "ai_code_review",
+    "ai_security_review"
+  ],
+  "never_automatic": [
+    "plan_approval",
+    "quick_mode_consent",
+    "merge",
+    "release",
+    "production_deploy",
+    "jira_comment_or_transition_without_approval"
+  ],
   "levels": {
     "STANDARD": {
       "plan_approval": "developer",
@@ -11,7 +28,8 @@
       "integration_tests": "when the change touches the database or an HTTP contract",
       "e2e_tests": "not required",
       "design_doc": "not required",
-      "rollback_plan": "one line in the plan"
+      "rollback_plan": "one line in the plan",
+      "coverage_changed_branches": 75
     },
     "HIGH": {
       "plan_approval": "tech-lead",
@@ -21,7 +39,9 @@
       "e2e_tests": "required when a user journey is touched",
       "design_doc": "required (design.md), reviewed by the architecture-reviewer",
       "security": "security-reviewer agent plus a human security look",
-      "rollback_plan": "documented steps in the plan"
+      "rollback_plan": "documented steps in the plan",
+      "coverage_changed_branches": 80,
+      "break_it_check": "required: removing the core change makes a test fail"
     }
   }
 }

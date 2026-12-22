@@ -61,7 +61,12 @@
       "Bash(node .claude/hooks/eng-state.mjs list *)",
       "Bash(node .claude/hooks/eng-state.mjs promote *)",
       "Bash(cd repos/*)",
-      "Bash(node .claude/hooks/eng-project.mjs list *)"
+      "Bash(node .claude/hooks/eng-project.mjs list *)",
+      "Bash(node .claude/hooks/eng-state.mjs confirm-repro *)",
+      "Bash(node .claude/scripts/doctor.mjs)",
+      "Bash(node .claude/scripts/session-metrics.mjs)",
+      "Bash(node .claude/scripts/session-metrics.mjs *)",
+      "Bash(node .claude/validation/test-hooks.mjs)"
     ],
     "ask": [
       "Bash(git commit *)",
@@ -177,6 +182,17 @@
             "type": "command",
             "shell": "bash",
             "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/format-on-edit.mjs\""
+          }
+        ]
+      }
+    ],
+    "Notification": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "shell": "bash",
+            "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/notify.mjs\""
           }
         ]
       }

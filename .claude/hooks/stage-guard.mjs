@@ -78,4 +78,12 @@ if (state.mode === "quick") {
 }
 
 if (!state.planApproved) deny(`the plan for ${key} is not approved (stage: ${state.stage}).`, "Finish /eng-start: present the plan and let the developer approve it (node .claude/hooks/eng-state.mjs approve-plan). Do not try another way.");
+
+// Bug fixes start from a failing regression test: until it is recorded, only test files may change.
+// Same pattern as TEST_FILE_RE in eng-state.mjs.
+const TEST_FILE_RE = /(^|\/)(__tests__|tests?|e2e)\/|\.(test|spec)\.[cm]?[jt]sx?$/;
+if (state.type === "bugfix" && !state.reproConfirmed && !TEST_FILE_RE.test(inner)) {
+  deny(`${key} is a bug fix and its reproduction is not recorded yet, so ${raw} cannot be changed.`,
+    "First write the regression test, run it and show it failing for the reported reason, then run: node .claude/hooks/eng-state.mjs confirm-repro --test <path>. Do not try another way.");
+}
 process.exit(0);

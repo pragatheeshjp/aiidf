@@ -1,0 +1,5 @@
+# gitleaks configuration: the default rules. Add an allowlist entry only for an exact, fake value
+# (anchored regex for one rule), never by path, commit or fingerprint. On pull requests CI uses the copy of
+# this file from the base branch, so a PR cannot weaken its own scan. Changes need tech-lead review.
+[extend]
+useDefault = true

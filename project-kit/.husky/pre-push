@@ -1,0 +1,4 @@
+# Runs before every push: the checks that are too slow for each commit.
+# Humans may skip in an emergency with `git push --no-verify`; CI runs them again. Claude must never skip hooks.
+pnpm typecheck
+pnpm test

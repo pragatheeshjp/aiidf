@@ -1,0 +1,28 @@
+---
+description: After a ticket, turn repeated review findings, avoidable rework and false blocks into at most three proposed changes to the rules, skills, templates or project docs.
+argument-hint: [JIRA-KEY]
+allowed-tools: Read Glob Grep
+disable-model-invocation: true
+---
+
+# /eng-learn
+
+Arguments: `$ARGUMENTS` (optional ticket key; default is the active or most recently closed ticket)
+
+**Purpose:** fix causes once in the framework instead of fixing the same finding on every ticket. Short; run it when review found something repeated or avoidable.
+
+## Steps
+1. **Read the ticket's evidence** in `artifacts/<KEY>/`: `review.md`, `security-review.md`, `architecture-review.md` (if any), the plan's revisions and Log, `audit.log`, and the test evidence. Also grep the reviews of the last few tickets (`artifacts/*/review.md`, `security-review.md`) for the same kind of finding.
+2. **Pick at most three learnings,** strongest evidence first. Look for:
+   - a finding that appeared before (repeated) or that a rule could have prevented;
+   - a plan revision or extra review round that a clearer template or skill step would have avoided;
+   - a hook or permission that blocked legitimate work (false positive), or let something risky through;
+   - a missing project fact (a command, a convention) that cost exploration.
+   Ignore one-off mistakes with no pattern.
+3. **Write `artifacts/<KEY>/learnings.md`:** for each learning the evidence (file and line), the target file (`.claude/rules/…`, a skill, a template, `repos/<project>/CLAUDE.md` or its `docs/`), and the exact text to add or change (a few lines; replace rather than add where possible). Hooks, settings and config changes are described only: a person changes those.
+4. **Ask** the developer which to apply. Apply only the approved ones (framework files are outside the project gate; the project's `CLAUDE.md` and `docs/` are exempt). Then run `node .claude/validation/check-framework.mjs`.
+5. **Report:** what changed where, and that framework changes reach the team only through a pull request to the AIIDF repository; project changes go in the ticket's branch or a follow-up PR.
+
+## Rules
+- Never weaken a security rule, a gate or a test requirement to remove friction: propose a narrower fix or leave it to the tech lead.
+- Keep rules short; the validator's size budgets apply.

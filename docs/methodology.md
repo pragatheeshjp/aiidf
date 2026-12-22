@@ -41,11 +41,13 @@
 - Use AI for analysis, plans, tests, reviews, root-cause work, documentation and release notes. Do not use it to make product decisions, approve its own work, handle production data or bypass a failed check.
 - Treat output as a colleague's draft: read every diff; ask why, not only whether.
 - One ticket per session; start a new session for a new ticket.
-- When the AI is blocked by a guardrail, decide as a human. When it is wrong repeatedly, fix the rule or skill.
+- When the AI is blocked by a guardrail, decide as a human. When it is wrong repeatedly, fix the rule or skill: `/eng-learn` after the ticket proposes the change.
 - New developers read the handbook, run the smoke test, and pair on their first ticket.
 
 ## 6. Metrics to look at in the retrospective
 Lead time per ticket; PR size and review time; escaped defects; share of findings caught by AI review, human review and CI; rework after review; coverage on changed lines; plan revocations. Speed is never read without the quality numbers beside it, and the numbers are for improving the process, not ranking people.
+
+**AI cost and effort, from the transcripts:** each developer runs `node .claude/scripts/session-metrics.mjs` after a ticket (it reads only local transcripts) and notes three numbers next to the ticket: cost at API prices, peak context, review rounds. In the retrospective look at the average per STANDARD and HIGH ticket and at repeated review findings; a rising cost usually means sessions spanning several tickets, a repeated finding means a missing rule (`/eng-learn`).
 
 ## 7. Rollout roadmap
 | Phase | When | What | Exit condition |

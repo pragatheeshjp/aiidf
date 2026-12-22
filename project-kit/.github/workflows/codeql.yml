@@ -1,5 +1,6 @@
 # SAST with CodeQL for TypeScript/JavaScript. Action pinned to a full commit SHA (v4.39.7, verified 2026-12-21).
-# NOT yet run in GitHub Actions: validate on a pilot repository first.
+# Opt-in: enable code scanning for the repository (Settings > Code security; private repositories need
+# GitHub code security), then set the repository variable RUN_CODEQL = true. Until then SAST is off.
 name: CodeQL
 
 on:
@@ -30,7 +31,7 @@ jobs:
   analyze:
     name: analyze (javascript-typescript)
     needs: detect
-    if: needs.detect.outputs.ready == 'true'
+    if: needs.detect.outputs.ready == 'true' && vars.RUN_CODEQL == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:

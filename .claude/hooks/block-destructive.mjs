@@ -25,7 +25,9 @@ const rules = [
   [/\b(drop\s+(table|database|schema)|truncate\s+table)\b/i, "destructive SQL (DROP/TRUNCATE)"],
   [/\bdocker\s+system\s+prune\b|\bdocker\s+volume\s+(rm|prune)\b/, "Docker prune/volume removal"],
   [/\bgh\s+(pr\s+merge|release|repo\s+delete)\b/, "gh merge/release/repo delete (humans do this)"],
-  [/\b(cat|type|more|less|head|tail|grep|sed|awk|cp|mv|Get-Content)\b[^|;&\n]*\.env(?!\.(example|sample|template)\b)(\.[A-Za-z0-9_-]+)?(?![A-Za-z0-9_-])/, "reading .env files via the shell"],
+  [/\bgit\b[^\n]*\s--no-verify\b|\bHUSKY=0\b/, "skipping git hooks (--no-verify / HUSKY=0)"],
+  // A .env FILE name starts the token (after a space, quote, =, / or \): `process.env.X` in code is not a file.
+  [/\b(cat|type|more|less|head|tail|grep|sed|awk|cp|mv|Get-Content)\b[^|;&\n]*(?:^|[\s"'=/\\*])\.env(?!\.(example|sample|template)\b)(\.[A-Za-z0-9_-]+)?(?![A-Za-z0-9_-])/, "reading .env files via the shell"],
   [/\b(printenv|env)\s*($|[|;&])/, "dumping environment variables"],
   [/\b(curl|wget)\b[^|\n]*\|\s*(ba|z)?sh\b/, "piping a download into a shell"],
   [/\bchmod\s+-R\s+777\b/, "chmod -R 777"],

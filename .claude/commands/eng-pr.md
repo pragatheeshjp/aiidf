@@ -15,9 +15,9 @@ Arguments: `$ARGUMENTS` (optional ticket key; default is the active ticket)
 3. **Show** the PR title (Conventional Commit with the key) and body. Wait for the developer's approval or edits.
 4. **Open it** after approval: `git -C repos/<project> push -u origin <branch>`, then `cd repos/<project> && gh pr create --title "<title>" --body-file ../../artifacts/<KEY>/pr.md`. Both ask for permission; if either is declined or fails (no remote, `gh` not signed in), report `[DEGRADED:source-unavailable:command.eng-pr]` and leave `pr.md` for the developer to use.
 5. **Stage.** `node .claude/hooks/eng-state.mjs set-stage pr-open`.
-6. **Jira (optional):** offer a comment with the PR link through the `jira-update` skill; post only after approval.
+6. **Jira:** write `artifacts/<KEY>/jira-draft.md` with the `jira-update` skill (summary, PR link, test evidence, transition), then offer to post it; post only after approval. Closing the ticket needs this draft or a posted comment.
 7. **CI.** When asked, read the checks with `cd repos/<project> && gh pr checks` and, for failures, the logs with `gh run view`; explain the cause and propose a fix (back to `/eng-implement`). Never re-run or bypass a required check to make it pass.
-8. **After the human merge,** the developer closes the ticket: `node .claude/hooks/eng-state.mjs close`.
+8. **After the human merge,** the developer closes the ticket: `node .claude/hooks/eng-state.mjs close` (add `--jira-posted` if the comment was posted). Suggest `/eng-learn` if review found repeated or avoidable problems, then `/clear` before the next ticket.
 
 ## Rules
 - Never merge, approve, tag, release or deploy. Never push to `main`. Never force-push.

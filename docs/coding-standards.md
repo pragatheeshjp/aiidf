@@ -131,7 +131,7 @@ Business logic in controllers or components; SQL outside repositories; `any` and
 | **End-to-end** | Critical user journeys only | Playwright Test | Few, stable, against a local/preview stack with dummy accounts; required for HIGH risk changes touching a journey. |
 | **Regression** | A fixed bug stays fixed | any of the above | Every bug fix starts with a test that fails first. |
 
-- **Coverage:** measured on **changed lines**: STANDARD 80%, HIGH 85%; overall coverage must not fall. Coverage is a floor: review the assertions, not only the number.
+- **Coverage:** measured on **changed lines**: lines STANDARD 80% / HIGH 85%, branches STANDARD 75% / HIGH 80%; overall coverage must not fall. Coverage is a floor: review the assertions, not only the number.
 - **Test data:** factories/builders with dummy data; no production data, ever; seeds are deterministic; secrets for tests are fake and clearly labelled.
 - **Mocking:** mock only at the boundary (HTTP clients, queues, clock, randomness); prefer small fakes over mocks; never mock the unit under test or domain logic; contract-test the fakes against the real service where it matters.
 - **Quality of tests:** named by behaviour, independent, no `sleep`, no order dependence; flaky tests are fixed or quarantined with a ticket within a sprint. Never skip, weaken or delete a failing test to get green.

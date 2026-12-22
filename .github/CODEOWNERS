@@ -1,0 +1,7 @@
+# Changes to the shared standard need a tech-lead review. Replace with a team (e.g. @your-org/tech-leads)
+# when the repository moves to an organisation; a placeholder that does not exist is ignored by GitHub.
+/.claude/     @pragatheeshjp
+/.mcp.json    @pragatheeshjp
+/CLAUDE.md    @pragatheeshjp
+/project-kit/ @pragatheeshjp
+/.github/     @pragatheeshjp

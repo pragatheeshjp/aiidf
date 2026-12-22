@@ -1,4 +1,15 @@
-# Branch protection checklist for `main`
+# New product repository: admin checklist and branch protection
+
+One person with GitHub admin rights does this once per new product repository, right after `/eng-project` has added the kit files. About 15 minutes. Until it is done, several gates are only documented, not enforced.
+
+## A. Repository set-up
+- [ ] **CODEOWNERS:** replace the placeholder teams in `.github/CODEOWNERS` with real users or teams (placeholders are ignored by GitHub, so code-owner review would silently not apply).
+- [ ] **Security (Settings > Code security):** dependency graph, Dependabot alerts and security updates, secret scanning with push protection. For private repositories some of these need GitHub code security.
+- [ ] **Opt-in CI jobs (Settings > Variables > Actions):** `RUN_DEPENDENCY_REVIEW=true` once the dependency graph is on; `RUN_CODEQL=true` once code scanning is on; `RUN_INTEGRATION=true` when the project has `test:integration`; `RUN_E2E=true` when it has Playwright journeys. Create the label `e2e`.
+- [ ] **Actions (Settings > Actions):** default workflow permissions read-only; require approval for first-time contributors' workflows.
+- [ ] **Branch protection:** section B below, after CI has run once so the check names exist.
+
+## B. Branch protection for `main`
 
 Apply this in GitHub to **each project repository** (and to the AIIDF repository itself, without the CI checks).
 
@@ -11,17 +22,17 @@ Configure as a repository **ruleset** (Settings > Rules) or classic branch prote
   - [ ] Require approval of the most recent push (the author cannot self-approve)
   - [ ] Require conversation resolution
 - [ ] Require status checks to pass, branch up to date before merging. Required checks (names as shown after the first run; confirm them in the settings picker):
-  - `verify (lint, typecheck, test, build)`
+  - `verify (format, lint, typecheck, test, build)`
   - `dependency audit`
-  - `dependency review`
-  - `analyze (javascript-typescript)` (CodeQL)
+  - `secret scan`
+  - `dependency review` once `RUN_DEPENDENCY_REVIEW` is enabled
+  - `analyze (javascript-typescript)` (CodeQL) once `RUN_CODEQL` is enabled
   - `integration (local Supabase)` once `RUN_INTEGRATION` is enabled
 - [ ] Require linear history (squash merge only; disable merge commits and rebase merges)
 - [ ] Block force pushes and deletions
 - [ ] Restrict who can push to `main` (nobody directly; merges go through PRs)
 - [ ] Require signed commits (recommended)
-- [ ] Repository security settings: secret scanning and push protection on; Dependabot alerts and security updates on; code scanning default setup disabled when `codeql.yml` is used
-- [ ] Actions settings: allow only actions pinned to full SHAs where the setting exists; default workflow permissions read-only; require approval for first-time contributors' workflows
+- [ ] Code scanning default setup disabled when `codeql.yml` is used
 - [ ] Tags: protect `v*` tags so only the release role can create them
 
 Merge by squash with the PR title (Conventional Commit + Jira key) as the commit message. Humans merge; AI never does.

@@ -9,7 +9,9 @@
 //   node .claude/hooks/eng-state.mjs set-stage <stage>
 //   node .claude/hooks/eng-state.mjs set-risk <STANDARD|HIGH>
 //   node .claude/hooks/eng-state.mjs approve-plan [--approver "<name>"]
-//   node .claude/hooks/eng-state.mjs revoke-plan | promote | close
+//   node .claude/hooks/eng-state.mjs confirm-repro --test <path in the project>   (bugfix: failing regression test written and run)
+//   node .claude/hooks/eng-state.mjs revoke-plan | promote
+//   node .claude/hooks/eng-state.mjs close [--jira-posted | --no-jira "<reason>"]   (needs artifacts/<KEY>/jira-draft.md otherwise)
 //   node .claude/hooks/eng-state.mjs switch <KEY> | status [KEY] | list
 //
 // Exit codes: 0 ok, 2 user error (bad input / precondition), 3 system error.
@@ -29,6 +31,8 @@ const STAGES = cfg.stages;
 const LEVELS = Object.keys(gates.levels);
 const KEY_RE = /^([A-Z][A-Z0-9]{1,9}-\d{1,6}|MANUAL-\d{8}-\d{3})$/;
 const AFTER_APPROVAL = new Set(["implementing", "reviewing", "pr-open"]);
+// Test files a bugfix may change before its reproduction is confirmed (kept in step with stage-guard.mjs).
+const TEST_FILE_RE = /(^|\/)(__tests__|tests?|e2e)\/|\.(test|spec)\.[cm]?[jt]sx?$/;
 
 const fail = (msg, code = 2) => {
   process.stderr.write(`eng-state: ${msg}\n`);
@@ -167,6 +171,19 @@ switch (cmd) {
     console.log(`${s.key}: plan approved by ${s.approvedBy}; edits under repos/${s.project} are now allowed`);
     break;
   }
+  case "confirm-repro": {
+    const s = current();
+    if (s.type !== "bugfix") fail(`${s.key} is a ${s.type}; confirm-repro is only for bugfix tickets`);
+    const test = (flag(args, "--test") ?? "").replace(/\\/g, "/").replace(/^\.\//, "");
+    if (!test) fail('pass --test <path of the failing regression test, relative to the project>');
+    if (!TEST_FILE_RE.test(test)) fail(`"${test}" does not look like a test file (*.test.ts, *.spec.ts, tests/, __tests__/ or e2e/)`);
+    if (!existsSync(join(REPOS, s.project, test))) fail(`repos/${s.project}/${test} does not exist`);
+    const from = s.stage;
+    Object.assign(s, { reproConfirmed: true, reproTest: test, reproAt: now() });
+    save(s, "confirm-repro", from);
+    console.log(`${s.key}: reproduction recorded (${test}); fix edits are now allowed`);
+    break;
+  }
   case "revoke-plan": {
     const s = current();
     if (s.mode === "quick") fail(`${s.key} is in quick mode; use "promote" or "close"`);
@@ -185,8 +202,12 @@ switch (cmd) {
   }
   case "close": {
     const s = current();
+    const noJira = (flag(args, "--no-jira") ?? "").trim();
+    const jira = args.includes("--jira-posted") ? "posted" : noJira ? `none: ${noJira}` : existsSync(join(dirOf(s.key), "jira-draft.md")) ? "draft" : null;
+    if (!jira) fail(`${s.key}: Jira is not updated. Write artifacts/${s.key}/jira-draft.md (jira-update skill), or close with --jira-posted, or --no-jira "<reason>"`);
+    if (noJira && noJira.length < 5) fail('--no-jira needs a reason');
     const from = s.stage;
-    Object.assign(s, { stage: "closed", status: "closed", planApproved: false });
+    Object.assign(s, { stage: "closed", status: "closed", planApproved: false, jira });
     save(s, "close", from);
     if (activeKey() === s.key) unlinkSync(ACTIVE);
     console.log(`${s.key}: closed; no active ticket`);
@@ -213,5 +234,5 @@ switch (cmd) {
     break;
   }
   default:
-    fail("usage: eng-state.mjs <init|quick|promote|set-stage|set-risk|approve-plan|revoke-plan|switch|close|status|list> ...");
+    fail("usage: eng-state.mjs <init|quick|promote|set-stage|set-risk|approve-plan|confirm-repro|revoke-plan|switch|close|status|list> ...");
 }
