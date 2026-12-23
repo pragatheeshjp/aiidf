@@ -30,7 +30,7 @@
       "design_doc": "not required",
       "rollback_plan": "one line in the plan",
       "coverage_changed_branches": 75,
-      "ai_review": "one combined code and security review (code-reviewer, COMBINED mode) on Sonnet; planner on Sonnet"
+      "ai_review": "one combined code and security review (code-reviewer, COMBINED mode, Opus)"
     },
     "HIGH": {
       "plan_approval": "tech-lead",
@@ -43,7 +43,7 @@
       "rollback_plan": "documented steps in the plan",
       "coverage_changed_branches": 80,
       "break_it_check": "required: removing the core change makes a test fail",
-      "ai_review": "code-reviewer, security-reviewer and architecture-reviewer on Opus; planner on Opus"
+      "ai_review": "code-reviewer, security-reviewer and architecture-reviewer (Opus)"
     }
   }
 }

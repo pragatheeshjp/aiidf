@@ -79,7 +79,7 @@ Agents run in their own context and return a short summary; the detail goes to a
 | Agent | Role | Used by | Model | Writes |
 |---|---|---|---|---|
 | **planner** | Requirements, questions, risk checklist, plan | `/eng-start` | opus | `plan.md` |
-| **code-reviewer** | Diff review with evidence; for STANDARD one combined code and security review | `/eng-review` | opus (HIGH), sonnet (STANDARD) | `review.md` |
+| **code-reviewer** | Diff review with evidence; for STANDARD one combined code and security review | `/eng-review` | opus | `review.md` |
 | **security-reviewer** | Security review with exploit reasoning | `/eng-review`, HIGH risk | opus | `security-review.md` |
 | **bug-analyzer** | Reproduce, root cause, fix proposal | `/eng-start` (bugs) | opus | `bug-analysis.md` |
 | **testing-agent** | Test-first, verification, regression tests | on request / large slices | sonnet | tests, `test-evidence.md` |
