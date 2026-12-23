@@ -1,6 +1,6 @@
 # Agent architecture
 
-Ten specialised agents in `.claude/agents/`. Each runs in its own context window, takes a small input, writes one file under `artifacts/<KEY>/` and replies with a short summary. None of them can approve a plan, change ticket state, write to Jira, commit, merge or release.
+Eleven specialised agents in `.claude/agents/`. Each runs in its own context window, takes a small input, writes one file under `artifacts/<KEY>/` and replies with a short summary. None of them can approve a plan, change ticket state, write to Jira, commit, merge or release.
 
 ## 1. Roster
 
@@ -16,10 +16,11 @@ Ten specialised agents in `.claude/agents/`. Each runs in its own context window
 | requirement-analyst | Refines an unclear story before planning | backlog refinement | sonnet | Read, Glob, Grep, Write | solution-planning |
 | documentation-agent | TSDoc, README, OpenAPI, ADRs, `docs/` | on request | sonnet | Read, Glob, Grep, Bash, Write, Edit | documentation-generation |
 | release-agent | Release readiness, version proposal, release notes | before a release | sonnet | Read, Glob, Grep, Bash, Write | pr-preparation |
+| knowledge-keeper | Builds, updates and answers from `product-knowledge/<project>/knowledge.md`; the only agent that may open it | `/eng-ask`, `/eng-pr` | sonnet | Read, Glob, Grep, Bash, Write, Edit | (own steps) |
 
 The first five are the daily flow. The other five cover the remaining roles (Architecture, Development, Requirement Analyst, Documentation, Release) and are called when the work needs them.
 
-**Independent or subagent?** All ten are subagents: a command in the main session calls them, or a developer asks for one by name ("use the bug-analyzer on PROJ-12"). None runs unattended. Day-to-day implementation happens in the main session, where the developer can watch and steer; the `developer` agent is for a large slice that does not need steering.
+**Independent or subagent?** All eleven are subagents: a command in the main session calls them, or a developer asks for one by name ("use the bug-analyzer on PROJ-12"). None runs unattended. Day-to-day implementation happens in the main session, where the developer can watch and steer; the `developer` agent is for a large slice that does not need steering.
 
 ## 2. Inputs, outputs and context
 
@@ -35,6 +36,7 @@ The first five are the daily flow. The other five cover the remaining roles (Arc
 | requirement-analyst | Ticket key, project, verbatim ticket text, type | `requirements.md`: goal, criteria, open questions, conflicts with existing behaviour | Ticket, `docs/`, a light skim of the code |
 | documentation-agent | Ticket key, project, base branch | Updated docs; list of files changed and unverifiable claims | The diff, the plan, existing docs |
 | release-agent | Project, last tag, tickets included | `readiness.md`, proposed version, `release-notes.md` | Commits since the tag, CI and review status |
+| knowledge-keeper | Mode (BUILD, UPDATE, ASK), project; a question or a ticket key | `product-knowledge/<project>/knowledge.md` (BUILD, UPDATE); a short answer (ASK) | The knowledge file; the repo's CLAUDE.md, docs and code (BUILD); the ticket's artifacts and diff (UPDATE) |
 
 Agents receive only the key, the project and a few parameters; they read artifacts and code themselves, and reply in about fifteen lines. The main session reads an artifact only when it needs to decide something from it. That keeps the main context small.
 
@@ -76,7 +78,7 @@ flowchart LR
 - **Failure:** an agent that cannot do its job says so with `[DEGRADED:...]` and names what is missing; it does not guess.
 
 ## 5. Tested
-All ten are discovered by Claude Code. Live runs: planner (via `/eng-start`); architecture-reviewer (plan review for a HIGH risk ticket, and in `/eng-review`); code-reviewer and security-reviewer (via `/eng-review`, and on a branch with five planted defects, all found with evidence). Not yet run live: bug-analyzer, testing-agent, developer, requirement-analyst, documentation-agent, release-agent.
+All eleven are discovered by Claude Code. Live runs: planner (via `/eng-start`); architecture-reviewer (plan review for a HIGH risk ticket, and in `/eng-review`); code-reviewer and security-reviewer (via `/eng-review`, and on a branch with five planted defects, all found with evidence). Not yet run live: bug-analyzer, testing-agent, developer, requirement-analyst, documentation-agent, release-agent.
 
 ## 6. Adding or changing an agent
 One file per agent; `name` equals the file name; set `model`, `tools`, `maxTurns`, `skills`; state input, output and limits; put long procedures in a skill. Run `node .claude/validation/check-framework.mjs`, then a headless test with a realistic task and one it should refuse. Update this page in the same pull request.

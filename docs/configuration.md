@@ -42,7 +42,7 @@ Syntax notes that cost us time: a Bash wildcard needs a space (`Bash(npm run tes
 ## 4. Hooks
 | Hook | Event | Purpose |
 |---|---|---|
-| `protect-files.mjs` | before Read, Edit, Write | Blocks secrets and credential files; blocks edits to lockfiles, `.git/`, Claude settings, hooks and ticket state. Each block is logged to `artifacts/<KEY>/blocks.log` (rule and path only) |
+| `protect-files.mjs` | before Read, Edit, Write | Blocks secrets and credential files; blocks edits to lockfiles, `.git/`, Claude settings, hooks and ticket state. Each block is logged to `artifacts/<KEY>/blocks.log` (rule and path only). Also on Grep and MultiEdit: blocks every read, search or edit of `product-knowledge/` except by the `knowledge-keeper` agent (`.ignore` keeps the folder out of code searches) |
 | `block-destructive.mjs` | before Bash | Blocks destructive commands and shell access to secrets or ticket state. Each block is logged to `artifacts/<KEY>/blocks.log` (rule and the first 200 characters of the command), which triggers the learning step in `/eng-pr` |
 | `stage-guard.mjs` | before Edit, Write | The plan-approval gate, project isolation and quick-mode limits |
 | `format-on-edit.mjs` | after Edit, Write | Runs the project's Prettier on the changed file |

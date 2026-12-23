@@ -13,6 +13,7 @@ AIIDF/                    <- always open Claude Code here
   .claude/                the framework: rules, commands, agents, skills, hooks, config
   .mcp.json               GitHub (read-only) and Jira MCP servers
   docs/                   this handbook and the standards
+  product-knowledge/      how each product works, one folder per product; read only through /eng-ask
   project-kit/            files copied into each new project (CLAUDE.md templates, CI, PR template)
   artifacts/<KEY>/        per-ticket working files (local, git-ignored)
   repos/
@@ -43,6 +44,7 @@ The framework exists once and applies to every project. It only applies when Cla
 | PR | `/eng-pr` | Proposes 0–3 lines for the project's `docs/knowledge.md`, writes the PR with real test evidence and gate status, pushes and opens it after you approve | Approve knowledge lines and title/body; **merge** after review and CI |
 | Small fix | `/eng-quick PROJ-124 shop` | No plan; at most 5 files; no schema, auth, money or CI changes; then review and PR as usual | **Grant quick mode** |
 | Where am I | `/eng-status` | Project, stage, risk, approvals, next step | |
+| Ask about a product | `/eng-ask shop how are refunds calculated?` | The knowledge-keeper agent answers from `product-knowledge/shop/knowledge.md`; `/eng-ask shop build` creates or refreshes it from the code and docs. The file stays out of every other session (hook-enforced), and `/eng-pr` updates it after each ticket | Commit the updated file to AIIDF |
 | Learn | `/eng-learn` (also run by `/eng-pr` when needed) | Runs on its own at the end of `/eng-pr` when the ticket had a hook block, a BLOCKER or MAJOR, extra fix rounds or a finding seen before: up to three proposed changes to rules, skills, templates or the project's `CLAUDE.md` | Which to apply (framework changes go through a PR) |
 | Machine check | `/eng-doctor` | Tools, hooks, MCP variables, projects, shared configuration drift | Fix what it lists |
 
@@ -88,6 +90,7 @@ Agents run in their own context and return a short summary; the detail goes to a
 | requirement-analyst | Refines an unclear story before planning | backlog refinement | sonnet | `requirements.md` |
 | documentation-agent | Docs, OpenAPI, ADRs | on request | sonnet | docs |
 | release-agent | Release readiness and notes | before a release | sonnet | `readiness.md`, `release-notes.md` |
+| knowledge-keeper | Product knowledge base: build, update, answer | `/eng-ask`, `/eng-pr` | sonnet | `product-knowledge/<project>/knowledge.md` |
 
 The first five are the daily flow; the others are used when needed ("use the release-agent on shop ..."). Inputs, outputs, permissions and the orchestration diagram: `docs/agents.md`. **Sequential:** plan → approval → implement → review → PR. **Parallel:** the reviewers.
 

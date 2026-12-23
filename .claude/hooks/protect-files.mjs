@@ -26,7 +26,7 @@ function logBlock(what, detail) {
 
 const input = readInput();
 const tool = input.tool_name ?? "";
-const rawPath = input.tool_input?.file_path ?? "";
+const rawPath = input.tool_input?.file_path ?? input.tool_input?.path ?? "";
 if (!rawPath) process.exit(0);
 
 // Normalise Windows paths so one set of patterns works everywhere.
@@ -54,7 +54,9 @@ const writeRules = [
   [/\.(m?js|cjs|ts|sh|ps1|py|bat|cmd)$/.test(p) && !/(^|\/)\.claude\/validation\/test-hooks\.mjs$/.test(p) && /eng-state[\s\S]*(?<![\w-])(approve-plan|quick)(?![\w-])/.test(String(input.tool_input?.content ?? input.tool_input?.new_string ?? "")), "a script that approves a plan or grants quick mode (the developer runs those)"],
 ];
 
-const rules = isWrite ? [...secretRules, ...writeRules] : secretRules;
+// Product knowledge stays out of every context except the knowledge-keeper agent's (used by /eng-ask and /eng-pr).
+const knowledgeRule = [/(^|\/)product-knowledge(\/|$)/.test(p) && !/(^|\/)product-knowledge\/README\.md$/.test(p) && input.agent_type !== "knowledge-keeper", "the product knowledge base (use /eng-ask <project> <question>; only the knowledge-keeper agent opens it)"];
+const rules = [knowledgeRule, ...(isWrite ? [...secretRules, ...writeRules] : secretRules)];
 for (const [matched, what] of rules) {
   if (matched) {
     logBlock(`${tool}: ${what}`, rawPath);

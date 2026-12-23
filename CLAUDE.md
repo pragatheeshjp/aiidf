@@ -10,6 +10,6 @@ Claude is launched from this folder. It holds the team's Claude Code framework (
 - Never edit two projects in one ticket, and never copy code between projects.
 
 ## Where things are
-`repos/<project>/` product code (edits need an approved plan or quick mode; the project's `docs/`, `README.md` and `CLAUDE.md` are always editable) · `artifacts/<KEY>/` per-ticket working files (local, git-ignored) · `docs/` the team handbook and standards · `project-kit/` files copied into each new project (CLAUDE.md templates, CI, PR template) · `.claude/` the framework.
+`repos/<project>/` product code (edits need an approved plan or quick mode; the project's `docs/`, `README.md` and `CLAUDE.md` are always editable) · `artifacts/<KEY>/` per-ticket working files (local, git-ignored) · `docs/` the team handbook and standards · `product-knowledge/<project>/` how each product works: read only through `/eng-ask` (hook-enforced) · `project-kit/` files copied into each new project (CLAUDE.md templates, CI, PR template) · `.claude/` the framework.
 
 How we work: `docs/handbook.md`. Personal notes go in `CLAUDE.local.md` (git-ignored).

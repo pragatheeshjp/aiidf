@@ -140,6 +140,19 @@ say("Approve.");
 expect("typed approve grants pending quick mode", ticket("PROJ-6").mode, "quick");
 expect("pending file is protected", hook("protect-files.mjs", { tool_name: "Write", cwd: T, tool_input: { file_path: join(T, "artifacts", ".pending-quick.json"), content: "{}" } }), 2);
 
+// ---- product knowledge: only the knowledge-keeper agent opens it ----
+const kbFile = join(T, "product-knowledge", "shop", "knowledge.md");
+const kb = (tool, extra, want, label) => expect(`knowledge ${label}`, hook("protect-files.mjs", { tool_name: tool, cwd: T, ...extra }), want);
+kb("Read", { tool_input: { file_path: kbFile } }, 2, "read by main session");
+kb("Grep", { tool_input: { pattern: "x", path: join(T, "product-knowledge") } }, 2, "grep by main session");
+kb("Edit", { tool_input: { file_path: kbFile, new_string: "x" } }, 2, "edit by main session");
+kb("Read", { agent_type: "code-reviewer", tool_input: { file_path: kbFile } }, 2, "read by another agent");
+kb("Read", { agent_type: "knowledge-keeper", tool_input: { file_path: kbFile } }, 0, "read by knowledge-keeper");
+kb("Write", { agent_type: "knowledge-keeper", tool_input: { file_path: kbFile, content: "# shop" } }, 0, "write by knowledge-keeper");
+kb("Read", { tool_input: { file_path: join(T, "product-knowledge", "README.md") } }, 0, "README is open to all");
+expect("knowledge cat by main session", hook("block-destructive.mjs", { tool_input: { command: "cat product-knowledge/shop/knowledge.md" } }), 2);
+expect("knowledge git diff by knowledge-keeper", hook("block-destructive.mjs", { agent_type: "knowledge-keeper", tool_input: { command: "git diff --stat product-knowledge/shop" } }), 0);
+
 rmSync(T, { recursive: true, force: true });
 for (const f of failures) console.log(`FAIL ${f}`);
 console.log(`${pass} passed, ${failures.length} failed`);

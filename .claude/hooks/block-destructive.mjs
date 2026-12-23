@@ -52,6 +52,9 @@ const rules = [
   [/^(?=[\s\S]*(state\.json|artifacts[\\/]\.(active|session-ticket\.json|pending-quick\.json)|audit\.log|blocks\.log|quick-files\.json))(?![\s\S]*eng-state\.mjs)(?=[\s\S]*(\btee\b|\bsed\s+-i|\brm\b|\bmv\b|\bcp\b|Set-Content|Out-File|Add-Content|writeFile))/, "modifying ticket state files (use node .claude/hooks/eng-state.mjs)"],
 ];
 
+// Product knowledge: only the knowledge-keeper agent may touch it from the shell.
+if (/product-knowledge/.test(command) && input.agent_type !== "knowledge-keeper") rules.unshift([/product-knowledge/, "the product knowledge base (use /eng-ask <project> <question>; only the knowledge-keeper agent opens it)"]);
+
 for (const [re, what] of rules) {
   if (re.test(command)) {
     logBlock(what, command);

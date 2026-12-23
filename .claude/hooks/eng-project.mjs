@@ -63,6 +63,14 @@ if (cmd === "list") {
       created.push(rel);
     }
   }
+  // Product knowledge folder for this project (outside the repo; committed to the AIIDF repository).
+  const kb = join(ROOT, "product-knowledge", name, "knowledge.md");
+  let kbCreated = false;
+  if (!existsSync(kb)) {
+    mkdirSync(dirname(kb), { recursive: true });
+    writeFileSync(kb, readFileSync(join(ROOT, ".claude", "templates", "knowledge-template.md"), "utf8").replaceAll("{{PROJECT}}", name));
+    kbCreated = true;
+  }
   const settings = readJson(LOCAL);
   settings.permissions ??= {};
   settings.permissions.allow ??= [];
@@ -74,6 +82,7 @@ if (cmd === "list") {
   if (kept.length) console.log(`  kit files already present (left untouched): ${kept.length}`);
   console.log(`  read-only git rules added to .claude/settings.local.json (personal): ${added.length}`);
   if (created.length) console.log(`  commit the new kit files in repos/${name} so the team shares them`);
+  console.log(`  product knowledge: ${kbCreated ? `created product-knowledge/${name}/knowledge.md; build it with /eng-ask ${name} build` : "already present"}`);
   console.log(`  next: fill the placeholders in repos/${name}/CLAUDE.md, then /eng-start <KEY> ${name}`);
 } else {
   fail("usage: eng-project.mjs add <name> [--no-kit] | list");
