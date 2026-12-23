@@ -24,13 +24,22 @@ Project: `repos/{{PROJECT}}` · Type: {{feature | bugfix | chore}} · Risk: {{ST
 | rollback | | |
 | spread | | |
 
+## Size
+<!-- Split when there are more than 5 slices, or web, API and database schema change together (solution-planning skill, step 6). -->
+Slices: {{n}} · Parts touched: {{web / API / database schema / jobs}} · Split recommended: {{no | yes}} · Reason: {{one line}}
+
+{{If yes: the proposed parts, in order. One row per part.}}
+| Part | Outcome a user or caller can see | Criteria covered | Depends on |
+|---|---|---|---|
+| 1 | {{}} | AC {{n}} | none |
+
 ## Approach
 {{The simplest design that meets every criterion, and why. Alternatives rejected, one line each. Link ADRs or docs/.}}
 
 ## Changes
-| # | File / area | Change | Criteria covered |
-|---|---|---|---|
-| 1 | `{{path relative to the project}}` ({{new | modified}}) | {{what}} | AC {{n}} |
+| # | Slice | File / area | Change | Criteria covered |
+|---|---|---|---|---|
+| 1 | S1 | `{{path relative to the project}}` ({{new | modified}}) | {{what}} | AC {{n}} |
 
 ## Tests
 | Level | What | Covers | Test files |

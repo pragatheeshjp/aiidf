@@ -10,7 +10,13 @@ Fill `.claude/templates/plan-template.md` as `artifacts/<KEY>/plan.md` for the t
 2. **Open questions.** Look for missing data rules, unclear roles, undefined error behaviour, limits, UI states, migration needs, and conflicts with existing behaviour in the code or `repos/<project>/docs/`. Ask only what blocks a decision; give each a "why it matters". Never invent a requirement: unknown means a question.
 3. **Risk checklist.** Answer every trigger in `.claude/config/risk.json` with evidence (file paths, ticket quotes). Thin evidence means `unsure`, which counts as HIGH. Do not compute anything else.
 4. **Approach.** The simplest design that meets every criterion; reuse existing modules and patterns (search first, read only what is needed); name rejected alternatives in one line each.
-5. **Changes.** Real files and areas (verify they exist; mark new files), each tied to the criteria it serves, in small slices that can be reviewed alone.
-6. **Tests.** Every criterion maps to at least one test; add the levels the risk level requires in `.claude/config/gates.json`. Bug fixes start with a failing regression test.
-7. **Data, contract, rollback.** Migrations (additive first, RLS on every table), API changes and compatibility, and how to revert.
+5. **Changes.** Real files and areas (verify they exist; mark new files), each tied to the criteria it serves, grouped into slices (S1, S2...) that can be reviewed alone.
+6. **Size.** Fill the plan's Size section: the number of slices and the parts touched. Recommend a split when there are more than 5 slices, or web, API and database schema all change. To split:
+   - cut by outcome a user or caller can see working ("list invoices", "export invoices"), not by layer (never "frontend part" / "backend part");
+   - each part ships, is tested and can be reverted on its own; a schema change goes in the first part that needs it, additive only;
+   - every acceptance criterion belongs to exactly one part; list the order and what each part depends on;
+   - aim for 2 to 4 parts. Then plan only part 1 in detail; the rest stay one row each.
+   A big but tightly coupled change that cannot be cut this way stays one ticket: say why in one line.
+7. **Tests.** Every criterion maps to at least one test; add the levels the risk level requires in `.claude/config/gates.json`. Bug fixes start with a failing regression test.
+8. **Data, contract, rollback.** Migrations (additive first, RLS on every table), API changes and compatibility, and how to revert.
 Keep the plan under about 150 lines. Cite the files you inspected.
