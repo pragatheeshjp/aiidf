@@ -90,7 +90,7 @@ Agents run in their own context and return a short summary; the detail goes to a
 | requirement-analyst | Refines an unclear story before planning | backlog refinement | sonnet | `requirements.md` |
 | documentation-agent | Docs, OpenAPI, ADRs | on request | sonnet | docs |
 | release-agent | Release readiness and notes | before a release | sonnet | `readiness.md`, `release-notes.md` |
-| knowledge-keeper | Product knowledge base: build, update, answer | `/eng-ask`, `/eng-pr` | sonnet | `product-knowledge/<project>/knowledge.md` |
+| knowledge-keeper | Product knowledge base: build, update, answer | `/eng-ask`, `/eng-pr` | opus (build), sonnet (update, ask) | `product-knowledge/<project>/knowledge.md` |
 
 The first five are the daily flow; the others are used when needed ("use the release-agent on shop ..."). Inputs, outputs, permissions and the orchestration diagram: `docs/agents.md`. **Sequential:** plan → approval → implement → review → PR. **Parallel:** the reviewers.
 

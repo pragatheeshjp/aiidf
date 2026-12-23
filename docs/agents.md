@@ -16,7 +16,7 @@ Eleven specialised agents in `.claude/agents/`. Each runs in its own context win
 | requirement-analyst | Refines an unclear story before planning | backlog refinement | sonnet | Read, Glob, Grep, Write | solution-planning |
 | documentation-agent | TSDoc, README, OpenAPI, ADRs, `docs/` | on request | sonnet | Read, Glob, Grep, Bash, Write, Edit | documentation-generation |
 | release-agent | Release readiness, version proposal, release notes | before a release | sonnet | Read, Glob, Grep, Bash, Write | pr-preparation |
-| knowledge-keeper | Builds, updates and answers from `product-knowledge/<project>/knowledge.md`; the only agent that may open it | `/eng-ask`, `/eng-pr` | sonnet | Read, Glob, Grep, Bash, Write, Edit | (own steps) |
+| knowledge-keeper | Builds, updates and answers from `product-knowledge/<project>/knowledge.md`; the only agent that may open it | `/eng-ask`, `/eng-pr` | opus for BUILD, sonnet for UPDATE and ASK | Read, Glob, Grep, Bash, Write, Edit | (own steps) |
 
 The first five are the daily flow. The other five cover the remaining roles (Architecture, Development, Requirement Analyst, Documentation, Release) and are called when the work needs them.
 
