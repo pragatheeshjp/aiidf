@@ -17,8 +17,9 @@ Arguments: `$ARGUMENTS` (optional ticket key; default is the active ticket)
 5. **Open it** after approval: `git -C repos/<project> push -u origin <branch>`, then `cd repos/<project> && gh pr create --title "<title>" --body-file ../../artifacts/<KEY>/pr.md`. Both ask for permission; if either is declined or fails (no remote, `gh` not signed in), report `[DEGRADED:source-unavailable:command.eng-pr]` and leave `pr.md` for the developer to use.
 6. **Stage.** `node .claude/hooks/eng-state.mjs set-stage pr-open`.
 7. **Jira:** write `artifacts/<KEY>/jira-draft.md` with the `jira-update` skill (summary, PR link, test evidence, transition), then offer to post it; post only after approval. Closing the ticket needs this draft or a posted comment.
-8. **CI.** When asked, read the checks with `cd repos/<project> && gh pr checks` and, for failures, the logs with `gh run view`; explain the cause and propose a fix (back to `/eng-implement`). Never re-run or bypass a required check to make it pass.
-9. **After the human merge,** the developer closes the ticket: `node .claude/hooks/eng-state.mjs close` (add `--jira-posted` if the comment was posted). Suggest `/eng-learn` if review found repeated or avoidable problems, then `/clear` before the next ticket.
+8. **Usage.** Run `node .claude/scripts/session-metrics.mjs ticket <KEY>` and show its one line (API calls, tokens, cost at API list prices, sessions) in your final answer; it comes from the transcripts, never estimate it yourself. Note the line in `artifacts/<KEY>/pr.md` only if the developer asks; it does not go into the PR.
+9. **CI.** When asked, read the checks with `cd repos/<project> && gh pr checks` and, for failures, the logs with `gh run view`; explain the cause and propose a fix (back to `/eng-implement`). Never re-run or bypass a required check to make it pass.
+10. **After the human merge,** the developer closes the ticket: `node .claude/hooks/eng-state.mjs close` (add `--jira-posted` if the comment was posted). Suggest `/eng-learn` if review found repeated or avoidable problems, then `/clear` before the next ticket.
 
 ## Rules
 - Never merge, approve, tag, release or deploy. Never push to `main`. Never force-push.

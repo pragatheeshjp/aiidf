@@ -196,6 +196,16 @@
           }
         ]
       }
+    ],
+    "SessionEnd": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/session-log.mjs\""
+          }
+        ]
+      }
     ]
   },
   "enableAllProjectMcpServers": false

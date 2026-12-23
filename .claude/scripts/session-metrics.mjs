@@ -4,6 +4,9 @@
 //   node .claude/scripts/session-metrics.mjs                 latest session of this workspace
 //   node .claude/scripts/session-metrics.mjs list            recent sessions of this workspace
 //   node .claude/scripts/session-metrics.mjs <id|file.jsonl> [--json]
+//   node .claude/scripts/session-metrics.mjs ticket <KEY> [--json]   one ticket across all its sessions
+//   node .claude/scripts/session-metrics.mjs summary [--json]        every ticket and month, from the transcripts
+//     plus artifacts/metrics/sessions.jsonl (saved by the SessionEnd hook, so it outlives deleted transcripts)
 // Reads only the local transcripts in ~/.claude/projects/; sends nothing anywhere.
 // Costs are API list prices: on a subscription plan they show relative cost, not a bill.
 import fs from 'node:fs';
@@ -31,6 +34,56 @@ if (arg === 'list') {
   for (const s of sessions().slice(0, 15)) console.log(`${new Date(s.m).toISOString().slice(0, 16)}  ${(s.s / 1024).toFixed(0).padStart(6)} KB  ${s.n.replace('.jsonl', '')}`);
   process.exit(0);
 }
+if (arg === 'summary' || arg === 'ticket') {
+  const want = arg === 'ticket' ? process.argv.slice(2).filter((a) => !a.startsWith('--'))[1] : null;
+  if (arg === 'ticket' && !want) { console.error('usage: session-metrics.mjs ticket <KEY> [--json]'); process.exit(2); }
+  const { execFileSync } = await import('node:child_process');
+  const reports = new Map();
+  const logFile = path.join(process.cwd(), 'artifacts', 'metrics', 'sessions.jsonl');
+  if (fs.existsSync(logFile)) for (const l of fs.readFileSync(logFile, 'utf8').split('\n').filter(Boolean)) {
+    try { const r = JSON.parse(l); if (r.session) reports.set(r.session, r); } catch {}
+  }
+  const savedIds = new Set(reports.keys()); let live = 0;
+  const transcripts = sessions();
+  for (const t of transcripts) { // a live transcript is newer than its saved line
+    try { const r = JSON.parse(execFileSync(process.execPath, [process.argv[1], t.p, '--json'], { encoding: 'utf8', maxBuffer: 256e6, stdio: ['ignore', 'pipe', 'ignore'] })); reports.set(r.session, r); live++; } catch {}
+  }
+  const saved = [...savedIds].filter((id) => !transcripts.some((t) => t.n === id + '.jsonl')).length;
+  const add = (a, u) => { for (const k of Object.keys(emptyUsage())) a[k] += u?.[k] || 0; return a; };
+  const tickets = {}, months = {}, unknown = new Set(); const total = emptyUsage();
+  for (const r of [...reports.values()].sort((x, y) => (x.start > y.start ? 1 : -1))) { // oldest first: tickets list in the order they started
+    for (const m of r.unpricedModels || []) unknown.add(m);
+    const month = (r.start || '').slice(0, 7) || '(unknown)';
+    months[month] = add(months[month] || emptyUsage(), r.total);
+    add(total, r.total);
+    for (const [tk, u] of Object.entries(r.perTicket || {})) {
+      tickets[tk] ||= { ...emptyUsage(), sessions: 0, first: r.start };
+      add(tickets[tk], u); tickets[tk].sessions++;
+      if (r.start < tickets[tk].first) tickets[tk].first = r.start;
+    }
+  }
+  const n = (x) => Math.round(x).toLocaleString('en-US'), $ = (x) => '$' + x.toFixed(2);
+  const note = `Sources: ${live} transcript(s), ${saved} saved-only session(s). Cost = API list prices.`;
+  const warn = unknown.size ? `WARNING: no price for ${[...unknown].join(', ')}; priced like the newest model of the same family.` : '';
+  if (want) {
+    const t = tickets[want];
+    if (asJson) { console.log(JSON.stringify({ ticket: want, found: !!t, ...(t || {}), unpricedModels: [...unknown] }, null, 2)); process.exit(0); }
+    if (!t) { console.log(`${want}: no usage found in this workspace's sessions. ${note}`); process.exit(0); }
+    console.log(`${want}: ${n(t.calls)} API calls, ${n(t.output)} output tokens, ${n(t.cacheRead)} cache-read tokens, ${$(t.cost)} across ${t.sessions} session(s), subagents included. The current session counts up to now. ${note}`);
+    if (warn) console.log(warn);
+    process.exit(0);
+  }
+  if (asJson) { console.log(JSON.stringify({ tickets, months, total, unpricedModels: [...unknown], sources: { live, saved } }, null, 2)); process.exit(0); }
+  const rowS = (name, u, extra = '') => `| ${name} |${extra} ${n(u.calls)} | ${n(u.output)} | ${n(u.cacheRead)} | ${$(u.cost)} |`;
+  console.log('# Usage summary\n\n## By ticket\n| Ticket | Sessions | API calls | Output | Cache read | Cost |\n|---|---:|---:|---:|---:|---:|');
+  for (const [tk, u] of Object.entries(tickets)) console.log(rowS(tk, u, ` ${u.sessions} |`));
+  console.log('\n## By month\n| Month | API calls | Output | Cache read | Cost |\n|---|---:|---:|---:|---:|');
+  for (const [m, u] of Object.entries(months).sort()) console.log(rowS(m, u));
+  console.log(rowS('**Total**', total));
+  console.log('\n' + note); if (warn) console.log(warn);
+  process.exit(0);
+}
+
 let file = arg;
 if (!file) file = sessions().find((s) => s.s > 20000)?.p; // latest real session (skip tiny ones)
 else if (!fs.existsSync(file)) file = path.join(projDir, file.replace(/\.jsonl$/, '') + '.jsonl');
@@ -93,7 +146,7 @@ for (const l of main) {
     if (c.type !== 'tool_use') continue;
     toolCounts[c.name] = (toolCounts[c.name] || 0) + 1;
     const cmd = c.input?.command || '';
-    const m = cmd.match(/eng-state\.mjs\s+(init|switch|quick)\s+([A-Z][A-Z0-9]+-\d+)/);
+    const m = cmd.match(/eng-state\.mjs\s+(init|switch|quick)\s+([A-Z][A-Z0-9]+-\d+(?:-\d+)?)/);
     if (m && m[2] !== current) { current = m[2]; ticketAt.push([ts(l), current]); }
     if (c.name === 'Agent' || c.name === 'Task') spawnTicket.set(c.id, current);
   }
@@ -127,7 +180,7 @@ if (fs.existsSync(subDir)) {
       perModel[model] ||= emptyUsage(); addUsage(perModel[model], model, l.message.usage);
     }
     const times = lines.map(ts).filter((x) => !Number.isNaN(x));
-    const tk = spawnTicket.get(meta.toolUseId) || (meta.description?.match(/[A-Z][A-Z0-9]+-\d+/) || [])[0] || ticketFor(times[0]);
+    const tk = spawnTicket.get(meta.toolUseId) || (meta.description?.match(/[A-Z][A-Z0-9]+-\d+(?:-\d+)?/) || [])[0] || ticketFor(times[0]);
     perTicket[tk] ||= emptyUsage();
     for (const l of assistantCalls(lines)) if (l.message.model !== '<synthetic>') addUsage(perTicket[tk], l.message.model, l.message.usage);
     agents.push({ type: meta.agentType, description: meta.description, ticket: tk, model, peakContext: peak, minutes: times.length ? (Math.max(...times) - Math.min(...times)) / 60000 : 0, ...u });

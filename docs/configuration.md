@@ -30,7 +30,7 @@ paths:
 Highest wins: managed settings → command-line flags → `.claude/settings.local.json` (personal, git-ignored) → `.claude/settings.json` (team, committed) → `~/.claude/settings.json` (personal defaults).
 Permission lists **merge** across files, and evaluation order is **deny → ask → allow** with the first match winning, so nobody can allow locally what the team file denies.
 
-What `.claude/settings.json` sets here: the default model (`sonnet`), the permission lists (§3), the four hooks (§4), `enableAllProjectMcpServers: false` (each developer approves MCP servers), and the `Notification` hook. The read-only git rules for each project go to the developer's own `settings.local.json` (`eng-project.mjs add <name>`), so the shared file stays the same for everyone; `/eng-doctor` warns when it differs from git. Rules nobody may weaken can also be deployed as managed settings (`docs/security.md` §7). Unknown top-level keys are rejected by Claude Code.
+What `.claude/settings.json` sets here: the default model (`sonnet`), the permission lists (§3), the hooks (§4), and `enableAllProjectMcpServers: false` (each developer approves MCP servers). The read-only git rules for each project go to the developer's own `settings.local.json` (`eng-project.mjs add <name>`), so the shared file stays the same for everyone; `/eng-doctor` warns when it differs from git. Rules nobody may weaken can also be deployed as managed settings (`docs/security.md` §7). Unknown top-level keys are rejected by Claude Code.
 
 ## 3. Permissions (summary; the security rationale is in `docs/security.md`)
 - **Allow:** reading and searching; `cd repos/<project>`; for each registered project read-only git, `git switch`, `git add` (exact repository name, e.g. `git -C repos/shop status`); test, lint, typecheck, build and format commands; local Docker Compose and local Supabase commands; read-only `gh`; read-style Jira and GitHub MCP tools; the ticket-state commands that only restrict or record.
@@ -46,6 +46,8 @@ Syntax notes that cost us time: a Bash wildcard needs a space (`Bash(npm run tes
 | `block-destructive.mjs` | before Bash | Blocks destructive commands and shell access to secrets or ticket state |
 | `stage-guard.mjs` | before Edit, Write | The plan-approval gate, project isolation and quick-mode limits |
 | `format-on-edit.mjs` | after Edit, Write | Runs the project's Prettier on the changed file |
+| `notify.mjs` | Notification | Desktop notification when Claude waits for the developer |
+| `session-log.mjs` | SessionEnd | Saves the session's usage report (`session-metrics.mjs --json`) as one line in `artifacts/metrics/sessions.jsonl` (local, git-ignored). Runs after the session, in the background: no tokens, nothing added to context |
 Hooks are Node scripts run through Git Bash on Windows (`"shell": "bash"`) with `$CLAUDE_PROJECT_DIR`; a hook blocks by exiting with code 2 and its message is shown to Claude. An allow rule cannot override a hook. **UNVERIFIED:** macOS, Linux, and Windows without Git Bash.
 
 ## 5. Model selection

@@ -47,7 +47,7 @@
 ## 6. Metrics to look at in the retrospective
 Lead time per ticket; PR size and review time; escaped defects; share of findings caught by AI review, human review and CI; rework after review; coverage on changed lines; plan revocations. Speed is never read without the quality numbers beside it, and the numbers are for improving the process, not ranking people.
 
-**AI cost and effort, from the transcripts:** each developer runs `node .claude/scripts/session-metrics.mjs` after a ticket (it reads only local transcripts) and notes three numbers next to the ticket: cost at API prices, peak context, review rounds. In the retrospective look at the average per STANDARD and HIGH ticket and at repeated review findings; a rising cost usually means sessions spanning several tickets, a repeated finding means a missing rule (`/eng-learn`).
+**AI cost and effort, from the transcripts:** `/eng-pr` prints the ticket's usage line (`node .claude/scripts/session-metrics.mjs ticket <KEY>`), and the SessionEnd hook saves every session's report to `artifacts/metrics/sessions.jsonl`, so the figures survive after Claude Code deletes old transcripts (about 30 days by default). Each developer notes cost at API prices, peak context and review rounds next to the ticket; `session-metrics.mjs summary` gives the totals per ticket and per month. Figures always come from the transcripts, never from the model's own estimate. In the retrospective look at the average per STANDARD and HIGH ticket and at repeated review findings; a rising cost usually means sessions spanning several tickets, a repeated finding means a missing rule (`/eng-learn`).
 
 ## 7. Rollout roadmap
 | Phase | When | What | Exit condition |
