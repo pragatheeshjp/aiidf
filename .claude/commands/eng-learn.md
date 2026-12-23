@@ -9,10 +9,10 @@ disable-model-invocation: true
 
 Arguments: `$ARGUMENTS` (optional ticket key; default is the active or most recently closed ticket)
 
-**Purpose:** fix causes once in the framework instead of fixing the same finding on every ticket. Short; run it when review found something repeated or avoidable.
+**Purpose:** fix causes once in the framework instead of fixing the same finding on every ticket. Short. `/eng-pr` runs these steps itself when the ticket had a hook block, a BLOCKER or MAJOR, extra fix rounds or a repeated finding; the developer can also run it any time.
 
 ## Steps
-1. **Read the ticket's evidence** in `artifacts/<KEY>/`: `review.md`, `security-review.md`, `architecture-review.md` (if any), the plan's revisions and Log, `audit.log`, and the test evidence. Also grep the reviews of the last few tickets (`artifacts/*/review.md`, `security-review.md`) for the same kind of finding.
+1. **Read the ticket's evidence** in `artifacts/<KEY>/`: `review.md`, `security-review.md`, `architecture-review.md` (if any), the plan's revisions and Log, `audit.log`, `blocks.log` (every hook block on the ticket: judge each as right or a false alarm), and the test evidence. Also grep the reviews of the last few tickets (`artifacts/*/review.md`, `security-review.md`) for the same kind of finding.
 2. **Pick at most three learnings,** strongest evidence first. Look for:
    - a finding that appeared before (repeated) or that a rule could have prevented;
    - a plan revision or extra review round that a clearer template or skill step would have avoided;

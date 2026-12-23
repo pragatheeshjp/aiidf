@@ -3,7 +3,7 @@
 // hook change:   node .claude/validation/test-hooks.mjs
 // Works in a temporary copy of .claude/hooks and .claude/config, so real tickets are never touched.
 import { spawnSync } from "node:child_process";
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -67,6 +67,14 @@ read("repos/shop/src/env.ts", 0);
 edit("repos/shop/src/a.ts", 2, "(no ticket) ");
 edit("docs/notes.md", 0, "(outside repos) ");
 st("init feature", ["init", "PROJ-1", "shop"], 0);
+
+// ---- every hook block is logged in the active ticket for /eng-pr and /eng-learn ----
+bash("rm -rf dist", 2);
+read("repos/shop/.env", 2);
+const blocks = existsSync(join(T, "artifacts", "PROJ-1", "blocks.log")) ? readFileSync(join(T, "artifacts", "PROJ-1", "blocks.log"), "utf8").trim().split("\n") : [];
+expect("blocks.log has both blocks", blocks.length, 2);
+expect("blocks.log names the rule", /recursive force delete/.test(blocks[0] ?? ""), true);
+expect("Claude cannot write blocks.log", hook("protect-files.mjs", { tool_name: "Write", cwd: T, tool_input: { file_path: join(T, "artifacts", "PROJ-1", "blocks.log"), content: "" } }), 2);
 edit("repos/shop/src/a.ts", 2, "(plan not approved) ");
 edit("repos/shop/docs/x.md", 0, "(exempt docs) ");
 st("approve before planned", ["approve-plan"], 2);

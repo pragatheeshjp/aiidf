@@ -2,7 +2,7 @@
 // PreToolUse hook (matcher: Bash).
 // Backstop for the permission deny list: permission patterns can be bypassed (e.g. /bin/rm, bash -c '...'),
 // so this scans the whole command text. Exit code 2 = block, stderr is shown to Claude.
-import { readFileSync, writeFileSync, existsSync, mkdirSync } from "node:fs";
+import { readFileSync, writeFileSync, existsSync, mkdirSync, appendFileSync } from "node:fs";
 import { join, resolve, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -12,6 +12,17 @@ function readInput() {
   } catch {
     return {};
   }
+}
+
+// Record the block in the active ticket's blocks.log so /eng-pr and /eng-learn can spot false or repeated blocks.
+// Only the rule and a short, truncated command or path are kept; never fails.
+function logBlock(what, detail) {
+  try {
+    const root = process.env.CLAUDE_PROJECT_DIR || resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
+    const key = readFileSync(join(root, "artifacts", ".active"), "utf8").trim();
+    if (!/^[A-Z][A-Z0-9]*-\d+(-\d+)?$/.test(key)) return;
+    appendFileSync(join(root, "artifacts", key, "blocks.log"), JSON.stringify({ ts: new Date().toISOString(), hook: "block-destructive", rule: what, detail: String(detail).slice(0, 200) }) + "\n");
+  } catch {}
 }
 
 const input = readInput();
@@ -38,11 +49,12 @@ const rules = [
   // them in any form (chained, inside node -e, behind a variable): a permission prompt alone was bypassed that way.
   [/eng-state[\s\S]*(?<![\w-])(approve-plan|quick)(?![\w-])|(?<![\w-])(approve-plan|quick)(?![\w-])[\s\S]*eng-state/, "plan approval or quick-mode consent: these are the developer's decisions. Show the plan (or run request-quick) and ask the developer to type: approve (HIGH: approve by <tech lead>)"],
   [/^(?![\s\S]*eng-state\.mjs)[\s\S]*>>?\s*["']?\S*(state\.json|artifacts[\\/]\.active|audit\.log|quick-files\.json)/, "writing ticket state files (use node .claude/hooks/eng-state.mjs)"],
-  [/^(?=[\s\S]*(state\.json|artifacts[\\/]\.(active|session-ticket\.json|pending-quick\.json)|audit\.log|quick-files\.json))(?![\s\S]*eng-state\.mjs)(?=[\s\S]*(\btee\b|\bsed\s+-i|\brm\b|\bmv\b|\bcp\b|Set-Content|Out-File|Add-Content|writeFile))/, "modifying ticket state files (use node .claude/hooks/eng-state.mjs)"],
+  [/^(?=[\s\S]*(state\.json|artifacts[\\/]\.(active|session-ticket\.json|pending-quick\.json)|audit\.log|blocks\.log|quick-files\.json))(?![\s\S]*eng-state\.mjs)(?=[\s\S]*(\btee\b|\bsed\s+-i|\brm\b|\bmv\b|\bcp\b|Set-Content|Out-File|Add-Content|writeFile))/, "modifying ticket state files (use node .claude/hooks/eng-state.mjs)"],
 ];
 
 for (const [re, what] of rules) {
   if (re.test(command)) {
+    logBlock(what, command);
     process.stderr.write(`Blocked by company policy: ${what}. Command: ${command}\nIf this is genuinely required, ask the developer to run it themselves.\n`);
     process.exit(2);
   }

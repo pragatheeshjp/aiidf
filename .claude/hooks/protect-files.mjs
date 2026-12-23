@@ -1,7 +1,9 @@
 #!/usr/bin/env node
 // PreToolUse hook (matcher: Read|Edit|Write).
 // Blocks access to secrets and edits to protected files. Exit code 2 = block, stderr is shown to Claude.
-import { readFileSync } from "node:fs";
+import { readFileSync, appendFileSync } from "node:fs";
+import { join, resolve, dirname } from "node:path";
+import { fileURLToPath } from "node:url";
 
 function readInput() {
   try {
@@ -9,6 +11,17 @@ function readInput() {
   } catch {
     return {};
   }
+}
+
+// Record the block in the active ticket's blocks.log so /eng-pr and /eng-learn can spot false or repeated blocks.
+// Only the rule and a short, truncated command or path are kept; never fails.
+function logBlock(what, detail) {
+  try {
+    const root = process.env.CLAUDE_PROJECT_DIR || resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
+    const key = readFileSync(join(root, "artifacts", ".active"), "utf8").trim();
+    if (!/^[A-Z][A-Z0-9]*-\d+(-\d+)?$/.test(key)) return;
+    appendFileSync(join(root, "artifacts", key, "blocks.log"), JSON.stringify({ ts: new Date().toISOString(), hook: "protect-files", rule: what, detail: String(detail).slice(0, 200) }) + "\n");
+  } catch {}
 }
 
 const input = readInput();
@@ -36,7 +49,7 @@ const writeRules = [
   [/(^|\/)(package-lock\.json|pnpm-lock\.yaml|yarn\.lock)$/.test(p), "lockfiles (change them via the package manager)"],
   [/(^|\/)\.git(\/|$)/.test(p), ".git internals"],
   [/(^|\/)\.claude\/(settings(\.local)?\.json|hooks\/)/.test(p), "Claude Code settings and hooks (change via a reviewed PR)"],
-  [/(^|\/)artifacts\/(\.active|\.session-ticket\.json|\.pending-quick\.json|[^/]+\/(state\.json|audit\.log|quick-files\.json))$/.test(p), "ticket state files (change them only with node .claude/hooks/eng-state.mjs)"],
+  [/(^|\/)artifacts\/(\.active|\.session-ticket\.json|\.pending-quick\.json|[^/]+\/(state\.json|audit\.log|blocks\.log|quick-files\.json))$/.test(p), "ticket state files (change them only with node .claude/hooks/eng-state.mjs)"],
   // A script that runs the developer-only decisions would get round the Bash hook.
   [/\.(m?js|cjs|ts|sh|ps1|py|bat|cmd)$/.test(p) && !/(^|\/)\.claude\/validation\/test-hooks\.mjs$/.test(p) && /eng-state[\s\S]*(?<![\w-])(approve-plan|quick)(?![\w-])/.test(String(input.tool_input?.content ?? input.tool_input?.new_string ?? "")), "a script that approves a plan or grants quick mode (the developer runs those)"],
 ];
@@ -44,6 +57,7 @@ const writeRules = [
 const rules = isWrite ? [...secretRules, ...writeRules] : secretRules;
 for (const [matched, what] of rules) {
   if (matched) {
+    logBlock(`${tool}: ${what}`, rawPath);
     process.stderr.write(`Blocked by company policy: ${tool} on ${what}. Path: ${rawPath}. Ask the developer if this is really needed.\n`);
     process.exit(2);
   }

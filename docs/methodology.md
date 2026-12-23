@@ -41,7 +41,7 @@
 - Use AI for analysis, plans, tests, reviews, root-cause work, documentation and release notes. Do not use it to make product decisions, approve its own work, handle production data or bypass a failed check.
 - Treat output as a colleague's draft: read every diff; ask why, not only whether.
 - One ticket per session; start a new session for a new ticket.
-- When the AI is blocked by a guardrail, decide as a human. When it is wrong repeatedly, fix the rule or skill: `/eng-learn` after the ticket proposes the change.
+- When the AI is blocked by a guardrail, decide as a human. When it is wrong repeatedly, fix the rule or skill: `/eng-pr` runs the learning step on its own when a ticket had a hook block, a major finding, extra fix rounds or a repeated finding, and proposes the change.
 - New developers read the handbook, run the smoke test, and pair on their first ticket.
 
 ## 6. Metrics to look at in the retrospective

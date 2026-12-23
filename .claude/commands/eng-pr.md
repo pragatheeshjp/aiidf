@@ -18,8 +18,9 @@ Arguments: `$ARGUMENTS` (optional ticket key; default is the active ticket)
 6. **Stage.** `node .claude/hooks/eng-state.mjs set-stage pr-open`.
 7. **Jira:** write `artifacts/<KEY>/jira-draft.md` with the `jira-update` skill (summary, PR link, test evidence, transition), then offer to post it; post only after approval. Closing the ticket needs this draft or a posted comment.
 8. **Usage.** Run `node .claude/scripts/session-metrics.mjs ticket <KEY>` and show its one line (API calls, tokens, cost at API list prices, sessions) in your final answer; it comes from the transcripts, never estimate it yourself. Note the line in `artifacts/<KEY>/pr.md` only if the developer asks; it does not go into the PR.
-9. **CI.** When asked, read the checks with `cd repos/<project> && gh pr checks` and, for failures, the logs with `gh run view`; explain the cause and propose a fix (back to `/eng-implement`). Never re-run or bypass a required check to make it pass.
-10. **After the human merge,** the developer closes the ticket: `node .claude/hooks/eng-state.mjs close` (add `--jira-posted` if the comment was posted). Suggest `/eng-learn` if review found repeated or avoidable problems, then `/clear` before the next ticket.
+9. **Learn, when the ticket shows a reason.** Run the learning step if any of these holds: `artifacts/<KEY>/blocks.log` exists (a hook blocked something on this ticket); the reviews had a BLOCKER or MAJOR, or more than one fix round; or a finding of the same kind appears in an earlier ticket's `review.md` (search `artifacts/*/review.md`). Then read `.claude/commands/eng-learn.md` and follow its steps for this ticket (you cannot start the command itself): write `artifacts/<KEY>/learnings.md`, show it, apply only what the developer chooses. If none holds, say "No learning needed" in one line.
+10. **CI.** When asked, read the checks with `cd repos/<project> && gh pr checks` and, for failures, the logs with `gh run view`; explain the cause and propose a fix (back to `/eng-implement`). Never re-run or bypass a required check to make it pass.
+11. **After the human merge,** the developer closes the ticket: `node .claude/hooks/eng-state.mjs close` (add `--jira-posted` if the comment was posted). Then `/clear` before the next ticket.
 
 ## Rules
 - Never merge, approve, tag, release or deploy. Never push to `main`. Never force-push.
