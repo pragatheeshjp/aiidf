@@ -36,7 +36,9 @@ const writeRules = [
   [/(^|\/)(package-lock\.json|pnpm-lock\.yaml|yarn\.lock)$/.test(p), "lockfiles (change them via the package manager)"],
   [/(^|\/)\.git(\/|$)/.test(p), ".git internals"],
   [/(^|\/)\.claude\/(settings(\.local)?\.json|hooks\/)/.test(p), "Claude Code settings and hooks (change via a reviewed PR)"],
-  [/(^|\/)artifacts\/(\.active|[^/]+\/(state\.json|audit\.log|quick-files\.json))$/.test(p), "ticket state files (change them only with node .claude/hooks/eng-state.mjs)"],
+  [/(^|\/)artifacts\/(\.active|\.session-ticket\.json|\.pending-quick\.json|[^/]+\/(state\.json|audit\.log|quick-files\.json))$/.test(p), "ticket state files (change them only with node .claude/hooks/eng-state.mjs)"],
+  // A script that runs the developer-only decisions would get round the Bash hook.
+  [/\.(m?js|cjs|ts|sh|ps1|py|bat|cmd)$/.test(p) && !/(^|\/)\.claude\/validation\/test-hooks\.mjs$/.test(p) && /eng-state[\s\S]*(?<![\w-])(approve-plan|quick)(?![\w-])/.test(String(input.tool_input?.content ?? input.tool_input?.new_string ?? "")), "a script that approves a plan or grants quick mode (the developer runs those)"],
 ];
 
 const rules = isWrite ? [...secretRules, ...writeRules] : secretRules;

@@ -13,8 +13,8 @@ Arguments: `$ARGUMENTS`
 
 ## Steps
 1. **Check eligibility** against the list above by looking at what would change in `repos/<project>/`. If it does not qualify, say why and recommend `/eng-start`. Stop.
-2. **Key and project.** Use the Jira key given, or `MANUAL-<YYYYMMDD>-<NNN>` for manual text. If the project is missing, ask.
-3. **Ask for quick mode:** `node .claude/hooks/eng-state.mjs quick <KEY> <project> --reason "<one line: what and why it is small>"`. A permission prompt appears; the developer approving it is their consent. If declined, stop.
+2. **Key and project.** Use the Jira key given, or `MANUAL-<YYYYMMDD>-<NNN>` for manual text. If the project is missing, ask. If this conversation already worked on a different ticket, ask whether to `/clear` first (recommended) or continue here, and wait for the answer.
+3. **Ask for quick mode.** Run `node .claude/hooks/eng-state.mjs request-quick <KEY> <project> --reason "<one line: what and why it is small>"`, show the reason and ask: *Type **approve** to grant quick mode, or tell me what to change.* The approval hook grants it when the developer types approve; you cannot grant it yourself. Tell the developer who is recorded as approver. Continue only after `node .claude/hooks/eng-state.mjs status <KEY>` shows mode quick; if they decline, stop.
 4. **Do the fix** as in `/eng-implement` (branch, failing test first when behaviour changes, smallest change, lint, typecheck, affected tests, then the full suite and build, commit with the key).
 5. **If the stage gate blocks an edit** (file limit reached or a forbidden area), stop and tell the developer: the change has outgrown quick mode. They can run `node .claude/hooks/eng-state.mjs promote` and then `/eng-start <KEY> <project>`.
 6. **Then** `/eng-review` and `/eng-pr` as for any change: the reviewer agents, the human reviewer and CI are not skipped.

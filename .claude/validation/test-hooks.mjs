@@ -3,7 +3,7 @@
 // hook change:   node .claude/validation/test-hooks.mjs
 // Works in a temporary copy of .claude/hooks and .claude/config, so real tickets are never touched.
 import { spawnSync } from "node:child_process";
-import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -37,6 +37,26 @@ for (const c of ["rm -rf dist", "git push --force origin feat", "git -C repos/sh
 for (const c of ["git status", "git push -u origin feature/PROJ-1-x", "cat .env.example", "pnpm test",
   "sed -i 's/process.env.PORT/cfg.port/' apps/api/src/env.ts", "grep -rn process.env apps", "git commit -m 'fix: verify input'",
   "node .claude/hooks/eng-state.mjs status"]) bash(c, 0);
+
+// ---- developer-only decisions: Claude may not run approve-plan or quick in any form ----
+for (const c of ["node .claude/hooks/eng-state.mjs approve-plan",
+  "node .claude/hooks/eng-state.mjs set-risk STANDARD && node .claude/hooks/eng-state.mjs set-stage planned && node .claude/hooks/eng-state.mjs approve-plan",
+  "node -e 'require(\"fs\")' && node .claude/hooks/eng-state.mjs approve-plan --approver lead",
+  "node .claude/hooks/eng-state.mjs quick PROJ-9 shop --reason 'typo in footer text'",
+  "S=.claude/hooks/eng-state.mjs; node $S approve-plan"]) bash(c, 2);
+for (const c of ["node .claude/hooks/eng-state.mjs status && cat artifacts/PROJ-1/quick-files.json",
+  "node .claude/hooks/eng-state.mjs promote"]) bash(c, 0);
+expect("write script that approves", hook("protect-files.mjs", { tool_name: "Write", cwd: T, tool_input: { file_path: join(T, "tmp", "go.mjs"), content: "spawnSync('node', ['.claude/hooks/eng-state.mjs', 'approve-plan'])" } }), 2);
+expect("write doc that mentions approval", hook("protect-files.mjs", { tool_name: "Write", cwd: T, tool_input: { file_path: join(T, "docs", "x.md"), content: "run eng-state.mjs approve-plan" } }), 0);
+
+// ---- one ticket per session: a second ticket in the same session stops once so Claude asks ----
+const sess = (cmd, id, want) => expect(`session ${id}: ${cmd}`, hook("block-destructive.mjs", { session_id: id, tool_input: { command: cmd } }), want);
+sess("node .claude/hooks/eng-state.mjs init PROJ-1 shop", "s1", 0);
+sess("node .claude/hooks/eng-state.mjs switch PROJ-1", "s1", 0);
+sess("node .claude/hooks/eng-state.mjs init PROJ-2 shop", "s1", 2);
+sess("node .claude/hooks/eng-state.mjs init PROJ-2 shop --same-session", "s1", 0);
+sess("node .claude/hooks/eng-state.mjs switch PROJ-1", "s2", 0);
+expect("write session-ticket file", hook("protect-files.mjs", { tool_name: "Write", cwd: T, tool_input: { file_path: join(T, "artifacts", ".session-ticket.json"), content: "{}" } }), 2);
 
 // ---- protect-files ----
 read("repos/shop/.env", 2);
@@ -84,6 +104,33 @@ st("quick", ["quick", "PROJ-3", "shop", "--reason", "typo in the footer text"], 
 for (let i = 1; i <= 5; i++) edit(`repos/shop/src/f${i}.ts`, 0, "(quick) ");
 edit("repos/shop/src/f6.ts", 2, "(quick over limit) ");
 edit("repos/shop/supabase/migrations/1.sql", 2, "(quick forbidden) ");
+
+// ---- approval typed by the developer (UserPromptSubmit hook) ----
+const say = (prompt) => hook("approve-prompt.mjs", { session_id: "s9", prompt });
+const ticket = (k) => JSON.parse(readFileSync(join(T, "artifacts", k, "state.json"), "utf8"));
+const planned = (k, risk) => { state("init", k, "shop"); writeFileSync(join(T, "artifacts", k, "plan.md"), "# Plan\n" + "x".repeat(300)); state("set-risk", risk); state("set-stage", "planned"); };
+planned("PROJ-4", "STANDARD");
+say("looks good");
+expect("'looks good' is not an approval", ticket("PROJ-4").planApproved, false);
+say("yes");
+expect("'yes' is not an approval", ticket("PROJ-4").planApproved, false);
+expect("prompt hook never blocks", say("approve"), 0);
+expect("typed approve approves", ticket("PROJ-4").planApproved, true);
+expect("approval recorded as typed", ticket("PROJ-4").approvedVia, "prompt");
+planned("PROJ-5", "HIGH");
+say("approve");
+expect("HIGH needs a named approver", ticket("PROJ-5").planApproved, false);
+say("approve by end of day");
+expect("'approve by end of day' is refused", ticket("PROJ-5").planApproved, false);
+say("approve by tomorrow");
+expect("'approve by tomorrow' is refused", ticket("PROJ-5").planApproved, false);
+say("approve by Priya");
+expect("HIGH approve by name", ticket("PROJ-5").approvedBy, "Priya");
+bash("node .claude/hooks/eng-state.mjs request-quick PROJ-6 shop --reason 'typo in the footer text'", 0);
+st("request-quick", ["request-quick", "PROJ-6", "shop", "--reason", "typo in the footer text"], 0);
+say("Approve.");
+expect("typed approve grants pending quick mode", ticket("PROJ-6").mode, "quick");
+expect("pending file is protected", hook("protect-files.mjs", { tool_name: "Write", cwd: T, tool_input: { file_path: join(T, "artifacts", ".pending-quick.json"), content: "{}" } }), 2);
 
 rmSync(T, { recursive: true, force: true });
 for (const f of failures) console.log(`FAIL ${f}`);

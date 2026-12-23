@@ -1,7 +1,11 @@
 #!/usr/bin/env node
 // Ticket state machine. The ONLY supported way to change artifacts/<KEY>/state.json and artifacts/.active.
-// Claude is blocked (by hooks) from writing those files directly. `approve-plan` and `quick` are "ask"
-// permissions, so the developer approving that permission prompt IS the approval / consent.
+// Claude is blocked (by hooks) from writing those files directly. `approve-plan` and `quick` are the developer's
+// decisions: block-destructive.mjs stops Claude running them in any form; approve-prompt.mjs runs them when the
+// developer types "approve" (or "approve by <name>") in the chat. They are also "ask" rules as a second layer.
+//   node .claude/hooks/eng-state.mjs request-quick <KEY> <project> --reason "..."   (Claude asks; the developer types approve)
+// init/switch accept --same-session (ignored here): the hook uses it to record that the developer chose to keep
+// working on a second ticket in one session.
 //
 //   node .claude/hooks/eng-state.mjs init <KEY> <project> [--type feature|bugfix|chore]
 //   node .claude/hooks/eng-state.mjs quick <KEY> <project> --reason "<why this is a small fix>"
@@ -109,9 +113,21 @@ switch (cmd) {
     if (reason.length < 10) fail('quick mode needs --reason "<why this is a small fix>" (at least 10 characters)');
     if (existsSync(fileOf(key))) fail(`${key} already has state; quick mode is only for new tickets`);
     mkdirSync(dirOf(key), { recursive: true });
-    save(fresh(key, { type: "chore", project, mode: "quick", stage: "quick", risk: "STANDARD", quickReason: reason, approvedBy: userInfo().username, approvedAt: now() }), "quick", null);
+    save(fresh(key, { type: "chore", project, mode: "quick", stage: "quick", risk: "STANDARD", quickReason: reason, approvedBy: (flag(args, "--approver") ?? "").trim() || userInfo().username, approvedVia: flag(args, "--via") ?? "command", approvedAt: now() }), "quick", null);
     setActive(key);
     console.log(`${key}: quick mode granted by ${userInfo().username} for project ${project} (max ${cfg.quick.maxFiles} files; no schema, auth, money or workflow changes)`);
+    break;
+  }
+  case "request-quick": {
+    const [key, project] = args;
+    checkKey(key);
+    checkProject(project);
+    const reason = (flag(args, "--reason") ?? "").trim();
+    if (reason.length < 10) fail('request-quick needs --reason "<why this is a small fix>" (at least 10 characters)');
+    if (existsSync(fileOf(key))) fail(`${key} already has state; quick mode is only for new tickets`);
+    mkdirSync(ARTIFACTS, { recursive: true });
+    writeFileSync(join(ARTIFACTS, ".pending-quick.json"), JSON.stringify({ key, project, reason, at: now() }) + "\n");
+    console.log(`${key}: quick mode requested for project ${project}. The developer grants it by typing: approve`);
     break;
   }
   case "promote": {
@@ -166,7 +182,7 @@ switch (cmd) {
     const approver = (flag(args, "--approver") ?? "").trim();
     if (needs !== "developer" && !approver) fail(`${s.risk} risk requires plan approval by "${needs}": pass --approver "<name>"`);
     const from = s.stage;
-    Object.assign(s, { planApproved: true, approvedBy: approver || userInfo().username, approvedAt: now(), stage: "plan-approved" });
+    Object.assign(s, { planApproved: true, approvedBy: approver || userInfo().username, approvedVia: flag(args, "--via") ?? "command", approvedAt: now(), stage: "plan-approved" });
     save(s, "approve-plan", from);
     console.log(`${s.key}: plan approved by ${s.approvedBy}; edits under repos/${s.project} are now allowed`);
     break;
@@ -234,5 +250,5 @@ switch (cmd) {
     break;
   }
   default:
-    fail("usage: eng-state.mjs <init|quick|promote|set-stage|set-risk|approve-plan|confirm-repro|revoke-plan|switch|close|status|list> ...");
+    fail("usage: eng-state.mjs <init|quick|request-quick|promote|set-stage|set-risk|approve-plan|confirm-repro|revoke-plan|switch|close|status|list> ...");
 }

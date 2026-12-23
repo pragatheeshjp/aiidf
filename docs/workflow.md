@@ -32,7 +32,7 @@ Double-braced boxes are human decisions.
 | 2 | Claude analyses the story and acceptance criteria | `jira-read` skill, `planner` agent | Atlassian MCP (read) | |
 | 3 | Claude identifies missing requirements and ambiguities | Open questions in `plan.md`, asked in one batch | planner | answers the questions |
 | 4 | Claude proposes a technical implementation plan | `plan.md`: approach, changes, tests, risk checklist | planner, `solution-planning` | |
-| 5 | Developer reviews and approves the plan | `eng-state.mjs approve-plan` | stage gate opens | **yes** (tech lead for HIGH) |
+| 5 | Developer reviews and approves the plan | the developer types `approve` (HIGH: `approve by <tech lead>`); `approve-prompt.mjs` records it | stage gate opens | **yes** (tech lead for HIGH) |
 | 6 | Claude implements the changes | `/eng-implement`, slice by slice | path-scoped rules, format hook | approves commits |
 | 7 | Claude generates unit and integration tests | Tests first in each slice | `testing` skill | |
 | 8 | Testing executes the relevant test suites | Affected tests per slice, full suite at the end | `testing-agent` on request | |

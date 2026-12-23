@@ -2,7 +2,9 @@
 // PreToolUse hook (matcher: Bash).
 // Backstop for the permission deny list: permission patterns can be bypassed (e.g. /bin/rm, bash -c '...'),
 // so this scans the whole command text. Exit code 2 = block, stderr is shown to Claude.
-import { readFileSync } from "node:fs";
+import { readFileSync, writeFileSync, existsSync, mkdirSync } from "node:fs";
+import { join, resolve, dirname } from "node:path";
+import { fileURLToPath } from "node:url";
 
 function readInput() {
   try {
@@ -12,7 +14,8 @@ function readInput() {
   }
 }
 
-const command = readInput().tool_input?.command ?? "";
+const input = readInput();
+const command = input.tool_input?.command ?? "";
 if (!command) process.exit(0);
 
 const rules = [
@@ -31,8 +34,11 @@ const rules = [
   [/\b(printenv|env)\s*($|[|;&])/, "dumping environment variables"],
   [/\b(curl|wget)\b[^|\n]*\|\s*(ba|z)?sh\b/, "piping a download into a shell"],
   [/\bchmod\s+-R\s+777\b/, "chmod -R 777"],
+  // Plan approval and quick-mode consent belong to the developer, who runs them with the ! prefix. Claude may not run
+  // them in any form (chained, inside node -e, behind a variable): a permission prompt alone was bypassed that way.
+  [/eng-state[\s\S]*(?<![\w-])(approve-plan|quick)(?![\w-])|(?<![\w-])(approve-plan|quick)(?![\w-])[\s\S]*eng-state/, "plan approval or quick-mode consent: these are the developer's decisions. Show the plan (or run request-quick) and ask the developer to type: approve (HIGH: approve by <tech lead>)"],
   [/^(?![\s\S]*eng-state\.mjs)[\s\S]*>>?\s*["']?\S*(state\.json|artifacts[\\/]\.active|audit\.log|quick-files\.json)/, "writing ticket state files (use node .claude/hooks/eng-state.mjs)"],
-  [/^(?=[\s\S]*(state\.json|artifacts[\\/]\.active|audit\.log|quick-files\.json))(?![\s\S]*eng-state\.mjs)(?=[\s\S]*(\btee\b|\bsed\s+-i|\brm\b|\bmv\b|\bcp\b|Set-Content|Out-File|Add-Content|writeFile))/, "modifying ticket state files (use node .claude/hooks/eng-state.mjs)"],
+  [/^(?=[\s\S]*(state\.json|artifacts[\\/]\.(active|session-ticket\.json|pending-quick\.json)|audit\.log|quick-files\.json))(?![\s\S]*eng-state\.mjs)(?=[\s\S]*(\btee\b|\bsed\s+-i|\brm\b|\bmv\b|\bcp\b|Set-Content|Out-File|Add-Content|writeFile))/, "modifying ticket state files (use node .claude/hooks/eng-state.mjs)"],
 ];
 
 for (const [re, what] of rules) {
@@ -40,5 +46,20 @@ for (const [re, what] of rules) {
     process.stderr.write(`Blocked by company policy: ${what}. Command: ${command}\nIf this is genuinely required, ask the developer to run it themselves.\n`);
     process.exit(2);
   }
+}
+
+// One ticket per session, unless the developer decides otherwise: starting or switching to a different ticket in a
+// session that already worked on one is stopped once, so Claude asks; --same-session records the developer's choice.
+const start = command.match(/eng-state\.mjs["']?\s+(init|switch)\s+([A-Z][A-Z0-9]*-\d+(?:-\d+)?)/);
+if (start && input.session_id) {
+  const root = process.env.CLAUDE_PROJECT_DIR || resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
+  const file = join(root, "artifacts", ".session-ticket.json");
+  let prev = null;
+  try { prev = JSON.parse(readFileSync(file, "utf8")); } catch {}
+  if (prev && prev.session === input.session_id && prev.key !== start[2] && !/\s--same-session\b/.test(command)) {
+    process.stderr.write(`This session already worked on ${prev.key}. Before starting ${start[2]}, ask the developer: run /clear first and start ${start[2]} in a fresh session (recommended: less context, lower cost), or continue in this session. Only if they choose to continue, repeat the command with --same-session.\n`);
+    process.exit(2);
+  }
+  try { mkdirSync(dirname(file), { recursive: true }); writeFileSync(file, JSON.stringify({ session: input.session_id, key: start[2], at: new Date().toISOString() }) + "\n"); } catch {}
 }
 process.exit(0);

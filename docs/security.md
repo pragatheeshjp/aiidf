@@ -14,7 +14,8 @@ Committed in `.claude/settings.json`; personal settings can add to it but cannot
 | Read Jira and GitHub through MCP; read-only `gh` | Allowed |
 | Commit, push, open a PR, install packages, call external URLs | **Ask every time** |
 | Any Jira comment, transition or edit | **Ask**, after the developer approved the exact text |
-| Approve a plan, grant quick mode, close a ticket | **Ask** (these are the human decisions) |
+| Approve a plan, grant quick mode | **Typed by the developer:** the developer types `approve` (HIGH: `approve by <tech lead>`) in the chat; the `approve-prompt.mjs` hook (UserPromptSubmit) records it with `approvedVia: "prompt"`. A hook blocks Claude from running `approve-plan` or `quick` in any form |
+| Close a ticket | **Ask** |
 | Read `.env*`, key and certificate files, `secrets/`, `~/.ssh`, `~/.aws` | **Denied** |
 | `rm -rf`, force-push, push to `main`, `reset --hard`, `clean -f`, destructive SQL | **Denied** |
 | Supabase commands that target a hosted project, `psql` | **Denied** |
@@ -36,7 +37,7 @@ Risky permission modes (`auto`, `bypassPermissions`) cannot be enabled from proj
 | **Dependency security** | New dependencies need to be named in the approved plan (Claude stopped and asked in a live run); installs ask; Dependabot, `pnpm audit`, gitleaks secret scan, dependency review and CodeQL in CI; GitHub Actions pinned to commit SHAs | The kit's CI is taken from a pipeline that ran green in a pilot repository; CodeQL and dependency review are opt-in until the repository settings allow them | |
 | **Local git hooks** | Each project gets husky hooks from the kit: pre-commit runs lint-staged and a gitleaks scan of staged changes (when installed), pre-push runs typecheck and tests. Claude cannot skip them: `--no-verify` and `HUSKY=0` are blocked by hook | Hook blocks tested | Humans can skip in an emergency; CI repeats every check |
 | **Auditability** | Every ticket transition (who, when, from, to) in `artifacts/<KEY>/audit.log`; plan, reviews and PR text kept per ticket; git history with Conventional Commits and ticket keys; Jira and GitHub histories | Yes | `artifacts/` is local to the developer's machine, not a central log |
-| **Human approval for sensitive operations** | Plan approval, quick mode, commits, push, PR, Jira writes, merge, release: see §3 | Yes (Claude could not self-approve) | A developer can approve carelessly; review and CI are the backstop |
+| **Human approval for sensitive operations** | Plan approval, quick mode, commits, push, PR, Jira writes, merge, release: see §3 | Yes: a live run (2026-12-22) showed Claude approving plans itself by chaining `approve-plan` after other commands in auto mode; since then a hook blocks Claude running it in any form (chained, `node -e`, a variable, a written script), and only the developer's typed `approve` message records an approval. Payload-tested | A developer can approve carelessly; review and CI are the backstop. Obfuscated text (a command assembled from pieces) can still slip past a text pattern; review of `audit.log` shows every approval |
 | **Accidental destructive commands** | Deny rules plus the `block-destructive` hook, including variants such as `/bin/rm` and `git -C <dir> push --force` | Yes | Pattern-based; novel destructive commands outside the patterns would reach the normal permission prompt |
 | **Unauthorised code changes** | The stage gate blocks edits under `repos/<project>/` without an approved plan or granted quick mode, and a ticket can only change its own project; Claude cannot edit its own settings, hooks or ticket state; lockfiles and `.git/` protected | Yes (about 100 gate cases plus live runs) | The gate covers the edit tools, not files changed by shell commands; those hit permission prompts and code review |
 
@@ -67,6 +68,8 @@ Risky permission modes (`auto`, `bypassPermissions`) cannot be enabled from proj
 - **A guardrail failed or was bypassed:** record the exact command or path and add a payload test and a fix to the hook in a pull request.
 
 ## 6. Known gaps (accepted for now)
+**Not yet verified live:** the approval hook (UserPromptSubmit) in the CLI, the VS Code extension and the Desktop app; it is payload-tested. Approval rests on Claude being unable to send a user message: a developer who pastes text that starts with "approve" approves.
+
 The framework applies only when Claude Code is launched from the AIIDF folder: a project opened on its own has none of these controls except its CI and branch protection. Hooks are untested on macOS/Linux; the Jira and GitHub MCP logins are not verified end to end; `artifacts/` audit logs are local; there is no central telemetry, and managed settings are prepared (§7) but not deployed; sandboxing is not available on native Windows, so the hooks and deny rules are the controls there.
 
 ## 7. Optional: managed settings (rules nobody can weaken)

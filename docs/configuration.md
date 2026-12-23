@@ -34,7 +34,7 @@ What `.claude/settings.json` sets here: the default model (`sonnet`), the permis
 
 ## 3. Permissions (summary; the security rationale is in `docs/security.md`)
 - **Allow:** reading and searching; `cd repos/<project>`; for each registered project read-only git, `git switch`, `git add` (exact repository name, e.g. `git -C repos/shop status`); test, lint, typecheck, build and format commands; local Docker Compose and local Supabase commands; read-only `gh`; read-style Jira and GitHub MCP tools; the ticket-state commands that only restrict or record.
-- **Ask:** `git commit`, `git push`, `gh pr create`, installs, `curl`/`wget`, web fetch, every Jira write, and the three decisions that belong to a human: `approve-plan`, `quick`, `close`.
+- **Ask:** `git commit`, `git push`, `gh pr create`, installs, `curl`/`wget`, web fetch, every Jira write, and `approve-plan`, `quick`, `close`. The first two are also blocked for Claude by `block-destructive.mjs`, because a permission prompt alone was bypassed in a live run; the developer approves by typing `approve` (HIGH: `approve by <tech lead>`), which the `approve-prompt.mjs` UserPromptSubmit hook records. The same hook stops a second ticket in one session once, so Claude asks whether to `/clear` first; `--same-session` records the developer's choice to continue.
 - **Deny:** secrets and credential folders, destructive git and shell commands, Supabase commands against a hosted project, `psql`, merging and releasing, Jira delete/admin tools.
 
 Syntax notes that cost us time: a Bash wildcard needs a space (`Bash(npm run test *)`); file rules use `Edit(...)` (a `Write(...)` rule is ignored); MCP rules are bare names with globs only after `mcp__<server>__`; an allow rule with a wildcard before a git subcommand is unsafe and Claude Code warns about it; `cd <dir> && git ...` always prompts. Risky modes (`auto`, `bypassPermissions`) cannot be switched on from project settings.
@@ -47,6 +47,7 @@ Syntax notes that cost us time: a Bash wildcard needs a space (`Bash(npm run tes
 | `stage-guard.mjs` | before Edit, Write | The plan-approval gate, project isolation and quick-mode limits |
 | `format-on-edit.mjs` | after Edit, Write | Runs the project's Prettier on the changed file |
 | `notify.mjs` | Notification | Desktop notification when Claude waits for the developer |
+| `approve-prompt.mjs` | UserPromptSubmit | When the developer types `approve` / `approve by <name>`: approves the active ticket's plan, or grants a pending quick-mode request (`request-quick`), and tells Claude the result. Other messages pass through |
 | `session-log.mjs` | SessionEnd | Saves the session's usage report (`session-metrics.mjs --json`) as one line in `artifacts/metrics/sessions.jsonl` (local, git-ignored). Runs after the session, in the background: no tokens, nothing added to context |
 Hooks are Node scripts run through Git Bash on Windows (`"shell": "bash"`) with `$CLAUDE_PROJECT_DIR`; a hook blocks by exiting with code 2 and its message is shown to Claude. An allow rule cannot override a hook. **UNVERIFIED:** macOS, Linux, and Windows without Git Bash.
 

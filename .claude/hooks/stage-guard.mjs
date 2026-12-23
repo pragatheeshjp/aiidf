@@ -77,7 +77,7 @@ if (state.mode === "quick") {
   process.exit(0);
 }
 
-if (!state.planApproved) deny(`the plan for ${key} is not approved (stage: ${state.stage}).`, "Finish /eng-start: present the plan and let the developer approve it (node .claude/hooks/eng-state.mjs approve-plan). Do not try another way.");
+if (!state.planApproved) deny(`the plan for ${key} is not approved (stage: ${state.stage}).`, "Finish /eng-start: present the plan and ask the developer to type \"approve\" in the chat (HIGH: \"approve by <tech lead>\"). Do not try another way.");
 
 // Bug fixes start from a failing regression test: until it is recorded, only test files may change.
 // Same pattern as TEST_FILE_RE in eng-state.mjs.
