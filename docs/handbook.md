@@ -118,7 +118,7 @@ The rule globs assume the standard project layout (`apps/web`, `apps/api`, `pack
 - **When you work in a project:** that project's `CLAUDE.md` and the `CLAUDE.md` of the folder you are in, the path-scoped rules matching the files touched, a skill's body when used, a command's body when you run it.
 - **Never automatically:** `docs/`, templates, config, other projects.
 Keep it this way: detail goes into path-scoped rules, skills, a project's `CLAUDE.md` or `docs/`, not into the workspace `CLAUDE.md`. The validator enforces size budgets.
-- **Measured:** an 8-ticket epic cost about $2 per STANDARD ticket and $5 to $8 per HIGH ticket at API prices; one ticket per session cuts about 11%. Full guide: `docs/token-optimization.md`; measure a session with `node .claude/scripts/session-metrics.mjs`, one ticket with `... ticket <KEY>` (also printed by `/eng-pr`), and all tickets and months with `... summary`. Every session's report is saved automatically to `artifacts/metrics/sessions.jsonl` when it ends.
+- **Measured:** an 8-ticket epic cost about $2 per STANDARD ticket and $5 to $8 per HIGH ticket at API prices; one ticket per session cuts about 11%. Full guide: `docs/token-optimization.md`; measure a session with `node .claude/scripts/session-metrics.mjs`, one ticket with `... ticket <KEY>` (also printed by `/eng-pr`), and all tickets, agent types and months with `... summary`. Every session's report is saved automatically to `artifacts/metrics/sessions.jsonl` when it ends.
 
 ## 9. Working agreements
 - Always open Claude Code in the AIIDF folder, never in a project folder.

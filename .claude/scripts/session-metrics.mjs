@@ -5,7 +5,7 @@
 //   node .claude/scripts/session-metrics.mjs list            recent sessions of this workspace
 //   node .claude/scripts/session-metrics.mjs <id|file.jsonl> [--json]
 //   node .claude/scripts/session-metrics.mjs ticket <KEY> [--json]   one ticket across all its sessions
-//   node .claude/scripts/session-metrics.mjs summary [--json]        every ticket and month, from the transcripts
+//   node .claude/scripts/session-metrics.mjs summary [--json]        every ticket, agent type and month, from the transcripts
 //     plus artifacts/metrics/sessions.jsonl (saved by the SessionEnd hook, so it outlives deleted transcripts)
 // Reads only the local transcripts in ~/.claude/projects/; sends nothing anywhere.
 // Costs are API list prices: on a subscription plan they show relative cost, not a bill.
@@ -51,11 +51,19 @@ if (arg === 'summary' || arg === 'ticket') {
   const saved = [...savedIds].filter((id) => !transcripts.some((t) => t.n === id + '.jsonl')).length;
   const add = (a, u) => { for (const k of Object.keys(emptyUsage())) a[k] += u?.[k] || 0; return a; };
   const tickets = {}, months = {}, unknown = new Set(); const total = emptyUsage();
+  // Per agent type, plus the main session as one row: runs, calls, context, output, minutes, cost.
+  const byAgent = {};
+  const addAgent = (name, calls, peak, output, minutes, cost) => {
+    const a = (byAgent[name] ||= { runs: 0, calls: 0, peakSum: 0, peakMax: 0, output: 0, minutes: 0, cost: 0 });
+    a.runs++; a.calls += calls || 0; a.peakSum += peak || 0; a.peakMax = Math.max(a.peakMax, peak || 0); a.output += output || 0; a.minutes += minutes || 0; a.cost += cost || 0;
+  };
   for (const r of [...reports.values()].sort((x, y) => (x.start > y.start ? 1 : -1))) { // oldest first: tickets list in the order they started
     for (const m of r.unpricedModels || []) unknown.add(m);
     const month = (r.start || '').slice(0, 7) || '(unknown)';
     months[month] = add(months[month] || emptyUsage(), r.total);
     add(total, r.total);
+    addAgent('(main session)', r.main?.calls, r.mainContext?.peak, r.main?.output, r.activeMinutes, r.main?.cost);
+    for (const a of r.agents || []) addAgent(a.type || '(unknown)', a.calls, a.peakContext, a.output, a.minutes, a.cost);
     for (const [tk, u] of Object.entries(r.perTicket || {})) {
       tickets[tk] ||= { ...emptyUsage(), sessions: 0, first: r.start };
       add(tickets[tk], u); tickets[tk].sessions++;
@@ -73,10 +81,13 @@ if (arg === 'summary' || arg === 'ticket') {
     if (warn) console.log(warn);
     process.exit(0);
   }
-  if (asJson) { console.log(JSON.stringify({ tickets, months, total, unpricedModels: [...unknown], sources: { live, saved } }, null, 2)); process.exit(0); }
+  const agentsOut = Object.fromEntries(Object.entries(byAgent).map(([k, a]) => [k, { runs: a.runs, calls: a.calls, avgPeakContext: Math.round(a.peakSum / a.runs), maxPeakContext: a.peakMax, output: a.output, wallMinutes: a.minutes, cost: a.cost, avgCost: a.cost / a.runs }]));
+  if (asJson) { console.log(JSON.stringify({ tickets, months, agents: agentsOut, total, unpricedModels: [...unknown], sources: { live, saved } }, null, 2)); process.exit(0); }
   const rowS = (name, u, extra = '') => `| ${name} |${extra} ${n(u.calls)} | ${n(u.output)} | ${n(u.cacheRead)} | ${$(u.cost)} |`;
   console.log('# Usage summary\n\n## By ticket\n| Ticket | Sessions | API calls | Output | Cache read | Cost |\n|---|---:|---:|---:|---:|---:|');
   for (const [tk, u] of Object.entries(tickets)) console.log(rowS(tk, u, ` ${u.sessions} |`));
+  console.log('\n## By agent (the main session counts one run per session)\n| Agent | Runs | API calls | Avg peak ctx | Max peak ctx | Output | Cost | Avg cost/run |\n|---|---:|---:|---:|---:|---:|---:|---:|');
+  for (const [k, a] of Object.entries(agentsOut).sort((x, y) => y[1].cost - x[1].cost)) console.log(`| ${k} | ${a.runs} | ${n(a.calls)} | ${n(a.avgPeakContext)} | ${n(a.maxPeakContext)} | ${n(a.output)} | ${$(a.cost)} | ${$(a.avgCost)} |`);
   console.log('\n## By month\n| Month | API calls | Output | Cache read | Cost |\n|---|---:|---:|---:|---:|');
   for (const [m, u] of Object.entries(months).sort()) console.log(rowS(m, u));
   console.log(rowS('**Total**', total));
