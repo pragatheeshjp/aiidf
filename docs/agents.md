@@ -8,7 +8,7 @@ Ten specialised agents in `.claude/agents/`. Each runs in its own context window
 |---|---|---|---|---|---|
 | **planner** | Acceptance criteria, open questions, risk checklist, plan | `/eng-start` | opus | Read, Glob, Grep, Write | solution-planning |
 | **code-reviewer** | Diff review for correctness, tests, standards | `/eng-review` | opus | Read, Glob, Grep, Bash, Write | team-code-review |
-| **security-reviewer** | Security review with exploit reasoning | `/eng-review` | opus | Read, Glob, Grep, Bash, Write | (own checklist) |
+| **security-reviewer** | Security review with exploit reasoning | `/eng-review`, HIGH risk | opus | Read, Glob, Grep, Bash, Write | (own checklist) |
 | **bug-analyzer** | Reproduce, root cause, fix proposal, regression test | `/eng-start` on bugfix tickets | opus | Read, Glob, Grep, Bash, Write | bug-fixing |
 | **testing-agent** | Test-first, verification, regression tests, failure analysis | on request, large slices | sonnet | Read, Glob, Grep, Write, Edit, Bash | testing |
 | architecture-reviewer | Design and architecture review | `/eng-start`, `/eng-review` for HIGH risk | opus | Read, Glob, Grep, Bash, Write | technical-design |

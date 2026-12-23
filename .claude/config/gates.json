@@ -1,5 +1,5 @@
 {
-  "version": "2.1.0",
+  "version": "2.2.0",
   "note": "Quality gates per risk level. Coverage is on changed lines. Nothing here is satisfied by AI output alone: CI and the named humans remain required.",
   "always": [
     "lint",
@@ -29,7 +29,8 @@
       "e2e_tests": "not required",
       "design_doc": "not required",
       "rollback_plan": "one line in the plan",
-      "coverage_changed_branches": 75
+      "coverage_changed_branches": 75,
+      "ai_review": "one combined code and security review (code-reviewer, COMBINED mode) on Sonnet; planner on Sonnet"
     },
     "HIGH": {
       "plan_approval": "tech-lead",
@@ -41,7 +42,8 @@
       "security": "security-reviewer agent plus a human security look",
       "rollback_plan": "documented steps in the plan",
       "coverage_changed_branches": 80,
-      "break_it_check": "required: removing the core change makes a test fail"
+      "break_it_check": "required: removing the core change makes a test fail",
+      "ai_review": "code-reviewer, security-reviewer and architecture-reviewer on Opus; planner on Opus"
     }
   }
 }

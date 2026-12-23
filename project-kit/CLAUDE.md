@@ -17,9 +17,7 @@ Next.js (App Router) + React + TypeScript (strict) in `apps/web`; Node.js + Expr
 - Lint / format / typecheck / build: `pnpm lint` / `pnpm format` / `pnpm typecheck` / `pnpm build`
 - New DB migration: `supabase migration new <name>`  ·  Reset local DB: `supabase db reset`
 
-**Script contract** (CI calls these names; keep them in the root `package.json`): `format`, `format:check`, `lint`, `typecheck`, `test`, `test:coverage`, `build`; optional `test:integration`, `test:e2e`; and `"prepare": "husky"`.
-
-**Local git hooks** (`.husky/`, from the AIIDF project kit): pre-commit runs lint-staged and, if installed, a gitleaks scan of staged changes; pre-push runs typecheck and tests. Set up once: `pnpm add -D husky lint-staged` and the `prepare` script above. Never skip them with `--no-verify`.
+**Script contract** (CI calls these names; keep them in the root `package.json`): `format`, `format:check`, `lint`, `typecheck`, `test`, `test:coverage`, `build`; optional `test:integration`, `test:e2e`.
 
 ## Architecture
 - API layers: route → controller (parse, validate) → service (business rules) → repository (database). Dependencies point inward only.

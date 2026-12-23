@@ -37,7 +37,7 @@ Double-braced boxes are human decisions.
 | 7 | Claude generates unit and integration tests | Tests first in each slice | `testing` skill | |
 | 8 | Testing executes the relevant test suites | Affected tests per slice, full suite at the end | `testing-agent` on request | |
 | 9 | Code review of the implementation | `/eng-review` | `code-reviewer` | decides on findings |
-| 10 | Additional security checks | `/eng-review`, in parallel | `security-reviewer`; CodeQL in CI | decides on findings |
+| 10 | Additional security checks | `/eng-review`: Security section of the combined review (STANDARD) or `security-reviewer` (HIGH) | CodeQL in CI | decides on findings |
 | 11 | Developer addresses identified issues | Fix loop, at most two rounds | | **yes** |
 | 12 | Claude prepares the commit and pull request, with 0–3 lines for the project's `docs/knowledge.md` | `/eng-pr`, `pr-preparation` skill | `gh pr create` | **yes** (knowledge lines, push and PR) |
 | 13 | GitHub Actions run CI checks | `ci.yml`, `codeql.yml` on the PR | GitHub Actions | |

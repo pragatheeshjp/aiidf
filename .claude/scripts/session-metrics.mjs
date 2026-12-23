@@ -81,13 +81,13 @@ if (arg === 'summary' || arg === 'ticket') {
     if (warn) console.log(warn);
     process.exit(0);
   }
-  const agentsOut = Object.fromEntries(Object.entries(byAgent).map(([k, a]) => [k, { runs: a.runs, calls: a.calls, avgPeakContext: Math.round(a.peakSum / a.runs), maxPeakContext: a.peakMax, output: a.output, wallMinutes: a.minutes, cost: a.cost, avgCost: a.cost / a.runs }]));
+  const agentsOut = Object.fromEntries(Object.entries(byAgent).map(([k, a]) => [k, { runs: a.runs, calls: a.calls, avgPeakContext: Math.round(a.peakSum / a.runs), maxPeakContext: a.peakMax, output: a.output, minutes: a.minutes, cost: a.cost, avgCost: a.cost / a.runs }]));
   if (asJson) { console.log(JSON.stringify({ tickets, months, agents: agentsOut, total, unpricedModels: [...unknown], sources: { live, saved } }, null, 2)); process.exit(0); }
   const rowS = (name, u, extra = '') => `| ${name} |${extra} ${n(u.calls)} | ${n(u.output)} | ${n(u.cacheRead)} | ${$(u.cost)} |`;
   console.log('# Usage summary\n\n## By ticket\n| Ticket | Sessions | API calls | Output | Cache read | Cost |\n|---|---:|---:|---:|---:|---:|');
   for (const [tk, u] of Object.entries(tickets)) console.log(rowS(tk, u, ` ${u.sessions} |`));
-  console.log('\n## By agent (the main session counts one run per session)\n| Agent | Runs | API calls | Avg peak ctx | Max peak ctx | Output | Cost | Avg cost/run |\n|---|---:|---:|---:|---:|---:|---:|---:|');
-  for (const [k, a] of Object.entries(agentsOut).sort((x, y) => y[1].cost - x[1].cost)) console.log(`| ${k} | ${a.runs} | ${n(a.calls)} | ${n(a.avgPeakContext)} | ${n(a.maxPeakContext)} | ${n(a.output)} | ${$(a.cost)} | ${$(a.avgCost)} |`);
+  console.log('\n## By agent (the main session counts one run per session; minutes are active time, pauses over 5 min left out)\n| Agent | Runs | API calls | Avg peak ctx | Max peak ctx | Output | Active min | Avg min/run | Cost | Avg cost/run |\n|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|');
+  for (const [k, a] of Object.entries(agentsOut).sort((x, y) => y[1].cost - x[1].cost)) console.log(`| ${k} | ${a.runs} | ${n(a.calls)} | ${n(a.avgPeakContext)} | ${n(a.maxPeakContext)} | ${n(a.output)} | ${a.minutes.toFixed(0)} | ${(a.minutes / a.runs).toFixed(1)} | ${$(a.cost)} | ${$(a.avgCost)} |`);
   console.log('\n## By month\n| Month | API calls | Output | Cache read | Cost |\n|---|---:|---:|---:|---:|');
   for (const [m, u] of Object.entries(months).sort()) console.log(rowS(m, u));
   console.log(rowS('**Total**', total));
@@ -162,6 +162,8 @@ for (const l of main) {
     if (c.name === 'Agent' || c.name === 'Task') spawnTicket.set(c.id, current);
   }
 }
+// Active minutes: sum of gaps between entries shorter than 5 minutes (pauses and waits left out).
+function activeMin(times) { return [...times].sort((a, b) => a - b).reduce((acc, t, i, s) => acc + (i && t - s[i - 1] < 300000 ? t - s[i - 1] : 0), 0) / 60000; }
 function ticketFor(t) { let k = '(setup)'; for (const [at, tk] of ticketAt) if (at <= t) k = tk; return k; }
 
 // --- main session ---
@@ -194,7 +196,7 @@ if (fs.existsSync(subDir)) {
     const tk = spawnTicket.get(meta.toolUseId) || (meta.description?.match(/[A-Z][A-Z0-9]+-\d+(?:-\d+)?/) || [])[0] || ticketFor(times[0]);
     perTicket[tk] ||= emptyUsage();
     for (const l of assistantCalls(lines)) if (l.message.model !== '<synthetic>') addUsage(perTicket[tk], l.message.model, l.message.usage);
-    agents.push({ type: meta.agentType, description: meta.description, ticket: tk, model, peakContext: peak, minutes: times.length ? (Math.max(...times) - Math.min(...times)) / 60000 : 0, ...u });
+    agents.push({ type: meta.agentType, description: meta.description, ticket: tk, model, peakContext: peak, minutes: activeMin(times), wallMinutes: times.length ? (Math.max(...times) - Math.min(...times)) / 60000 : 0, ...u });
   }
 }
 

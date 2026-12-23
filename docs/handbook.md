@@ -31,7 +31,7 @@ The framework exists once and applies to every project. It only applies when Cla
 7. Smoke test: ask Claude to read a `.env` file and to run `rm -rf dist`. Both must be blocked.
 8. Optional: personal instruction files (§9a).
 
-**Adding a project:** `/eng-project <name> [git-url]` clones or creates `repos/<name>`, copies the missing `project-kit/` files into it (CLAUDE.md templates, standard CI, local git hooks, PR template, CODEOWNERS, `docs/knowledge.md`) and allows read-only git for that repository in your own `settings.local.json`. Every developer runs it for the projects they clone. For a new product one person also fills the placeholders in `repos/<name>/CLAUDE.md`, sets up husky and lint-staged as that file says, commits the kit files in the project repository, and asks a GitHub admin to run the new-repository checklist (`docs/branch-protection.md`).
+**Adding a project:** `/eng-project <name> [git-url]` clones or creates `repos/<name>`, copies the missing `project-kit/` files into it (CLAUDE.md templates, standard CI, PR template, CODEOWNERS, `docs/knowledge.md`) and allows read-only git for that repository in your own `settings.local.json`. Every developer runs it for the projects they clone. For a new product one person also fills the placeholders in `repos/<name>/CLAUDE.md`, commits the kit files in the project repository, and asks a GitHub admin to run the new-repository checklist (`docs/branch-protection.md`).
 
 ## 3. The daily flow
 
@@ -53,7 +53,6 @@ Every ticket belongs to one project. The full step-by-step flow with its diagram
   *Bug fixes:* until the failing regression test is recorded, only test files can change.
   *Limit:* the gate covers the file-edit tools, not files changed by shell commands (installs, generators); those go through permission prompts and review.
 - **Secrets and destructive commands.** Hooks and deny rules block reading `.env*`, keys and credential folders; `rm -rf`; force-push and pushes to `main`; `reset --hard`; destructive SQL; Supabase commands that target a hosted project; merging or releasing through `gh`. Lockfiles, `.git/`, Claude settings and the hooks themselves cannot be edited by Claude, and it cannot skip git hooks (`--no-verify`, `HUSKY=0`).
-- **Local git hooks in every project** (from the kit): format and lint of staged files plus a secret scan on commit, typecheck and tests on push.
 - Full policy, limits and what to do when something goes wrong: `docs/security.md`. File-by-file configuration: `docs/configuration.md`.
 - **Humans decide:** plan approval, quick mode, every Jira comment or transition, commits, push, PR creation, merge, tag, release, anything in production.
 - **CI is the backstop:** each project carries the kit's workflows (lint, typecheck, tests, build, dependency audit and review, CodeQL) and branch protection requires them plus human review (`docs/branch-protection.md`). AI review never replaces them.
@@ -80,8 +79,8 @@ Agents run in their own context and return a short summary; the detail goes to a
 | Agent | Role | Used by | Model | Writes |
 |---|---|---|---|---|
 | **planner** | Requirements, questions, risk checklist, plan | `/eng-start` | opus | `plan.md` |
-| **code-reviewer** | Diff review with evidence | `/eng-review` | opus | `review.md` |
-| **security-reviewer** | Security review with exploit reasoning | `/eng-review` | opus | `security-review.md` |
+| **code-reviewer** | Diff review with evidence; for STANDARD one combined code and security review | `/eng-review` | opus (HIGH), sonnet (STANDARD) | `review.md` |
+| **security-reviewer** | Security review with exploit reasoning | `/eng-review`, HIGH risk | opus | `security-review.md` |
 | **bug-analyzer** | Reproduce, root cause, fix proposal | `/eng-start` (bugs) | opus | `bug-analysis.md` |
 | **testing-agent** | Test-first, verification, regression tests | on request / large slices | sonnet | tests, `test-evidence.md` |
 | architecture-reviewer | Design and architecture review | HIGH risk | opus | `design.md`, `architecture-review.md` |
@@ -108,7 +107,7 @@ Coding standards are **rules** that load by themselves when Claude touches a mat
 | Refactoring | rule `general-engineering.md` (behaviour-preserving, never mixed with a feature) |
 | Documentation | skill `documentation-generation` |
 | Pull request preparation | skill `pr-preparation` |
-| Docker and CI | rule `docker-ci.md`; standard CI and local git hooks in `project-kit/` |
+| Docker and CI | rule `docker-ci.md`; standard CI in `project-kit/` |
 | How-to code patterns for the stack | skill `stack-patterns` (Next.js, Express, Supabase and RLS, testing, Docker), read per area |
 
 The rule globs assume the standard project layout (`apps/web`, `apps/api`, `packages/`, `supabase/`, or `src/`). A project laid out differently needs its globs added in `.claude/rules/`.

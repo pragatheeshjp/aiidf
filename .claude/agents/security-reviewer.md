@@ -1,6 +1,6 @@
 ---
 name: security-reviewer
-description: Reviews the branch diff for security defects (injection, authorisation and RLS gaps, secrets, XSS/CSRF/SSRF, unsafe dependencies, sensitive data) with exploit evidence. Read-only. Use from /eng-review on every ticket.
+description: Reviews the branch diff for security defects (injection, authorisation and RLS gaps, secrets, XSS/CSRF/SSRF, unsafe dependencies, sensitive data) with exploit evidence. Read-only. Use from /eng-review on HIGH risk tickets (STANDARD tickets get the security section of the combined code review).
 tools: Read, Glob, Grep, Bash, Write
 model: opus
 maxTurns: 25

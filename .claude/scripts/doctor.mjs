@@ -47,7 +47,7 @@ const supa = run("supabase", ["--version"]);
 supa.ok ? add("OK", "Supabase CLI", supa.out) : add("WARN", "Supabase CLI", "not found", "Install the Supabase CLI for the local database (supabase start).");
 
 const leaks = run("gitleaks", ["version"]);
-leaks.ok ? add("OK", "gitleaks (optional)", leaks.out) : add("WARN", "gitleaks (optional)", "not found", "Optional: install gitleaks so the pre-commit hook scans for secrets locally; CI scans anyway.");
+leaks.ok ? add("OK", "gitleaks (optional)", leaks.out) : add("WARN", "gitleaks (optional)", "not found", "Optional: install gitleaks to scan for secrets locally (gitleaks git --staged); CI scans every PR.");
 
 // ---- framework ----
 const hook = (name, command) => run("node", [join(ROOT, ".claude", "hooks", name)], { input: JSON.stringify({ tool_input: { command } }) });
