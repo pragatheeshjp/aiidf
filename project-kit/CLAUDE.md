@@ -25,6 +25,7 @@ Next.js (App Router) + React + TypeScript (strict) in `apps/web`; Node.js + Expr
 - API layers: route → controller (parse, validate) → service (business rules) → repository (database). Dependencies point inward only.
 - Web: server components by default; client components only where interaction needs them.
 - Decisions that last are recorded as ADRs in `docs/adr/`.
+- Team knowledge (glossary, how it works, pitfalls, decisions) is in `docs/knowledge.md`; read it before planning.
 
 ## Jira
 Project key: `<KEY>`  ·  Board: `<url>`

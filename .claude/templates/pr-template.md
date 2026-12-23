@@ -17,6 +17,9 @@ Risk level: {{LEVEL}} · Gates: {{each met / unmet / not yet run, e.g. CI, human
 ## Data, contract and rollout
 {{Migrations, API changes, flags; or "none".}} Rollback: {{how}}
 
+## Project knowledge
+{{Lines added to docs/knowledge.md, or "none".}}
+
 ## Reviewer focus
 1. {{where to look first and why}}
 

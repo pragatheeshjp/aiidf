@@ -10,10 +10,12 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-// $ per million tokens (API list prices, cached 2026-11-03). write5m = 1.25x input, write1h = 2x input.
+// $ per million tokens (API list prices, checked 2026-12-23 on platform.claude.com/docs/en/about-claude/pricing). write5m = 1.25x input, write1h = 2x input.
 const PRICES = {
   'claude-fable-5-2': { in: 8, out: 40, read: 0.2 },
+  'claude-opus-5-6': { in: 4, out: 20, read: 0.2 },
   'claude-opus-5-5': { in: 4, out: 20, read: 0.2 },
+  'claude-sonnet-5-6': { in: 2, out: 10, read: 0.1 },
   'claude-sonnet-5-5': { in: 2, out: 10, read: 0.1 },
   'claude-haiku-5-5': { in: 0.1, out: 0.5, read: 0.01 },
 };
@@ -38,10 +40,18 @@ function readLines(f) {
   return fs.readFileSync(f, 'utf8').split('\n').filter(Boolean).map((l) => { try { return JSON.parse(l); } catch { return null; } }).filter(Boolean);
 }
 
+const unpriced = new Set();
+
 function emptyUsage() { return { calls: 0, input: 0, output: 0, thinking: 0, cacheRead: 0, write5m: 0, write1h: 0, cost: 0 }; }
 
 function addUsage(acc, model, u) {
-  const p = PRICES[model] || PRICES['claude-sonnet-5-5'];
+  let p = PRICES[model];
+  if (!p) {
+    // Unknown model: price it like the newest model of its family and say so in the report.
+    if (model && model !== '<synthetic>') unpriced.add(model);
+    const fam = ['fable', 'opus', 'haiku'].find((f) => String(model).includes(f)) || 'sonnet';
+    p = PRICES[Object.keys(PRICES).find((k) => k.includes(fam))];
+  }
   const cc = u.cache_creation || {};
   let w5 = cc.ephemeral_5m_input_tokens ?? 0;
   let w1 = cc.ephemeral_1h_input_tokens ?? 0;
@@ -137,6 +147,7 @@ const report = {
   mainContext: { peak: peakCtx, last: lastCtx },
   main: mainU, subagentTotal: agents.reduce((a, s) => { for (const k of Object.keys(a)) a[k] += s[k]; return a; }, emptyUsage()),
   total: all, perModel, perTicket, agents,
+  unpricedModels: [...unpriced],
 };
 
 if (asJson) { console.log(JSON.stringify(report, null, 2)); process.exit(0); }
@@ -159,3 +170,4 @@ console.log('\n## Subagents\n| Agent | Task | Ticket | Model | Calls | Peak ctx 
 for (const a of agents.sort((x, y) => y.cost - x.cost)) console.log(`| ${a.type} | ${a.description} | ${a.ticket} | ${a.model?.replace('claude-', '')} | ${a.calls} | ${n(a.peakContext)} | ${n(a.output)} | ${a.minutes.toFixed(1)} | ${$(a.cost)} |`);
 console.log('\n## Tool calls (main)\n' + Object.entries(toolCounts).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k} ${v}`).join(' · '));
 console.log('\nCost = API list prices; cache writes priced at the 1h rate (2x input) unless the transcript records a 5m split.');
+if (unpriced.size) console.log(`WARNING: no price for ${[...unpriced].join(', ')}; priced like the newest model of the same family. Add it to PRICES.`);
