@@ -17,6 +17,11 @@
 //   node .claude/hooks/eng-state.mjs revoke-plan | promote
 //   node .claude/hooks/eng-state.mjs close [--jira-posted | --no-jira "<reason>"]   (needs artifacts/<KEY>/jira-draft.md otherwise)
 //   node .claude/hooks/eng-state.mjs switch <KEY> | status [KEY] | list
+// Epics (init <EPIC> <project> --type epic): one plan and one approval for all stories, then one story at a time:
+//   add-story <STORY> --risk STANDARD|HIGH [--title "..."]   register a story from epic-plan.md
+//   story-start <STORY> --sha <commit>    begin a story (edits allowed for it); story-review <STORY>  count a review round
+//   story-pass <STORY> --sha <commit>     review passed and committed; story-replan <STORY>  the story's plan changed
+//   (needs the developer's "approve" again before edits continue)
 //
 // Exit codes: 0 ok, 2 user error (bad input / precondition), 3 system error.
 import { readFileSync, writeFileSync, existsSync, mkdirSync, readdirSync, renameSync, appendFileSync, statSync, unlinkSync } from "node:fs";
@@ -97,10 +102,10 @@ switch (cmd) {
     checkKey(key);
     checkProject(project);
     const type = flag(args, "--type") ?? "feature";
-    if (!["feature", "bugfix", "chore"].includes(type)) fail(`invalid --type "${type}"`);
+    if (!["feature", "bugfix", "chore", "epic"].includes(type)) fail(`invalid --type "${type}"`);
     if (existsSync(fileOf(key))) fail(`${key} already has state; use "switch ${key}" to continue it`);
     mkdirSync(dirOf(key), { recursive: true });
-    save(fresh(key, { type, project }), "init", null);
+    save(fresh(key, { type, project, ...(type === "epic" ? { mode: "epic", stories: [], currentStory: null } : {}) }), "init", null);
     setActive(key);
     console.log(`initialised ${key} (${type}) for project ${project}; active ticket set; edits under repos/${project} are blocked until the plan is approved`);
     break;
@@ -172,12 +177,24 @@ switch (cmd) {
   }
   case "approve-plan": {
     const s = current();
+    // An approved epic whose story plans changed: approve the changed stories only.
+    const changed = s.mode === "epic" && s.planApproved ? (s.stories ?? []).filter((t) => t.needsApproval) : [];
+    if (changed.length) {
+      const approverC = (flag(args, "--approver") ?? "").trim();
+      if (changed.some((t) => t.risk === "HIGH") && !approverC) fail(`a changed HIGH story needs approval by "${gates.levels.HIGH.plan_approval}": approve by <name>`);
+      for (const t of changed) Object.assign(t, { needsApproval: false, approvedBy: approverC || userInfo().username, approvedAt: now() });
+      save(s, "approve-plan", s.stage);
+      console.log(`${s.key}: changed stories approved (${changed.map((t) => t.key).join(", ")}) by ${approverC || userInfo().username}`);
+      break;
+    }
+    if (s.mode === "epic" && !(s.stories ?? []).length) fail(`${s.key}: the epic has no stories registered (add-story <STORY> --risk ...)`);
     if (s.mode === "quick") fail(`${s.key} is in quick mode and has no plan to approve`);
     if (s.planApproved) fail(`${s.key}: plan is already approved`);
     if (s.stage !== "planned") fail(`${s.key}: stage is "${s.stage}"; the plan can be approved only at stage "planned"`);
     if (!s.risk) fail(`${s.key}: risk level is not set (set-risk STANDARD|HIGH)`);
-    const plan = join(dirOf(s.key), "plan.md");
-    if (!existsSync(plan) || statSync(plan).size < 200) fail(`${s.key}: artifacts/${s.key}/plan.md is missing or too short`);
+    const planName = s.mode === "epic" ? "epic-plan.md" : "plan.md";
+    const plan = join(dirOf(s.key), planName);
+    if (!existsSync(plan) || statSync(plan).size < 200) fail(`${s.key}: artifacts/${s.key}/${planName} is missing or too short`);
     const needs = gates.levels[s.risk].plan_approval;
     const approver = (flag(args, "--approver") ?? "").trim();
     if (needs !== "developer" && !approver) fail(`${s.risk} risk requires plan approval by "${needs}": pass --approver "<name>"`);
@@ -198,6 +215,65 @@ switch (cmd) {
     Object.assign(s, { reproConfirmed: true, reproTest: test, reproAt: now() });
     save(s, "confirm-repro", from);
     console.log(`${s.key}: reproduction recorded (${test}); fix edits are now allowed`);
+    break;
+  }
+  case "add-story": {
+    const s = current();
+    if (s.mode !== "epic") fail(`${s.key} is not an epic`);
+    const [key] = args;
+    checkKey(key);
+    const risk = flag(args, "--risk") ?? "STANDARD";
+    if (!LEVELS.includes(risk)) fail(`unknown risk level "${risk}"`);
+    s.stories ??= [];
+    if (s.stories.some((t) => t.key === key)) fail(`${key} is already in ${s.key}`);
+    s.stories.push({ key, title: (flag(args, "--title") ?? "").trim(), risk, status: "planned", startSha: null, endSha: null, rounds: 0, needsApproval: !!s.planApproved });
+    // The epic's level is its highest story's level; HIGH means the tech lead approves the epic plan.
+    s.risk = s.stories.some((t) => t.risk === "HIGH") ? "HIGH" : "STANDARD";
+    save(s, "add-story", s.stage);
+    console.log(`${s.key}: story ${key} (${risk}) added; epic risk ${s.risk}${s.planApproved ? "; it needs the developer's approval before work starts" : ""}`);
+    break;
+  }
+  case "story-start":
+  case "story-review":
+  case "story-pass":
+  case "story-replan": {
+    const s = current();
+    if (s.mode !== "epic") fail(`${s.key} is not an epic`);
+    const t = (s.stories ?? []).find((x) => x.key === args[0]);
+    if (!t) fail(`${args[0]} is not a story of ${s.key}`);
+    const sha = (flag(args, "--sha") ?? "").trim();
+    const from = s.stage;
+    if (cmd === "story-replan") {
+      t.needsApproval = true;
+      save(s, cmd, from);
+      console.log(`${t.key}: plan changed; edits are blocked until the developer types approve`);
+      break;
+    }
+    if (!s.planApproved) fail(`${s.key}: the epic plan is not approved`);
+    if (t.needsApproval) fail(`${t.key}: its changed plan is not approved yet; ask the developer to type approve`);
+    if (cmd === "story-start") {
+      const busy = s.stories.find((x) => x.status === "implementing" || x.status === "reviewing");
+      if (busy && busy.key !== t.key) fail(`${busy.key} is still in progress; finish it first (one story at a time)`);
+      if (t.status === "passed") fail(`${t.key} has already passed review`);
+      if (!/^[0-9a-f]{7,40}$/.test(sha)) fail("story-start needs --sha <the commit the story starts from>");
+      Object.assign(t, { status: "implementing", startSha: t.startSha ?? sha });
+      Object.assign(s, { currentStory: t.key, stage: "implementing" });
+    } else if (cmd === "story-review") {
+      if (s.currentStory !== t.key) fail(`${t.key} is not the story in progress`);
+      const max = cfg.epic?.maxReviewRounds ?? 3;
+      if (t.rounds >= max) fail(`${t.key}: review round limit (${max}) reached. Stop and ask the developer how to proceed.`);
+      Object.assign(t, { status: "reviewing", rounds: t.rounds + 1 });
+      s.stage = "reviewing";
+    } else {
+      if (s.currentStory !== t.key || t.status !== "reviewing") fail(`${t.key} must be reviewed (story-review) before it can pass`);
+      if (!/^[0-9a-f]{7,40}$/.test(sha)) fail("story-pass needs --sha <the story's last commit>");
+      Object.assign(t, { status: "passed", endSha: sha });
+      const left = s.stories.filter((x) => x.status !== "passed").length;
+      Object.assign(s, { currentStory: null, stage: left ? "implementing" : "reviewing" });
+    }
+    save(s, cmd, from);
+    const left = s.stories.filter((x) => x.status !== "passed").map((x) => x.key);
+    console.log(`${t.key}: ${t.status}${cmd === "story-review" ? ` (round ${t.rounds})` : ""}; stories left: ${left.length ? left.join(", ") : "none (epic wrap-up next)"}`);
     break;
   }
   case "revoke-plan": {
@@ -250,5 +326,5 @@ switch (cmd) {
     break;
   }
   default:
-    fail("usage: eng-state.mjs <init|quick|request-quick|promote|set-stage|set-risk|approve-plan|confirm-repro|revoke-plan|switch|close|status|list> ...");
+    fail("usage: eng-state.mjs <init|quick|request-quick|add-story|story-start|story-review|story-pass|story-replan|promote|set-stage|set-risk|approve-plan|confirm-repro|revoke-plan|switch|close|status|list> ...");
 }

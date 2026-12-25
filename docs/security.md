@@ -12,7 +12,8 @@ Committed in `.claude/settings.json`; personal settings can add to it but cannot
 | Read-only git; create/switch branch; stage files | Allowed |
 | Local Docker Compose and local Supabase (start, stop, status, reset, new migration) | Allowed |
 | Read Jira and GitHub through MCP; read-only `gh` | Allowed |
-| Commit, push, open a PR, install packages, call external URLs | **Ask every time** |
+| Push to an `epic/`, `feature/` or `bugfix/` branch of a registered project | Allowed (push to `main`, `master`, `develop` and force-push stay denied) |
+| Commit, other pushes, open a PR, install packages, call external URLs | **Ask every time** |
 | Any Jira comment, transition or edit | **Ask**, after the developer approved the exact text |
 | Approve a plan, grant quick mode | **Typed by the developer:** the developer types `approve` (HIGH: `approve by <tech lead>`) in the chat; the `approve-prompt.mjs` hook (UserPromptSubmit) records it with `approvedVia: "prompt"`. A hook blocks Claude from running `approve-plan` or `quick` in any form |
 | Close a ticket | **Ask** |

@@ -15,6 +15,12 @@
     "forbiddenPrefixes": ["supabase/", ".github/workflows/"],
     "forbiddenSegments": ["auth", "migrations", "payments", "billing"]
   },
+  "epic": {
+    "description": "Epics: one plan and one approval for all stories, then one story at a time on one epic branch; each story is reviewed until it passes and committed; one PR for the epic.",
+    "maxReviewRounds": 3,
+    "storyPrChangedLines": 800,
+    "branchPrefix": "epic/"
+  },
   "projectGitAllow": ["status", "diff", "log", "show", "branch", "switch", "checkout -b", "add"],
   "budgets": {
     "alwaysOnBytesWarn": 12000, "alwaysOnBytesError": 16000,

@@ -10,6 +10,7 @@ disable-model-invocation: true
 Arguments: `$ARGUMENTS` (optional ticket key; default is the active ticket)
 
 ## Steps
+0. **Epic:** if `status` shows mode `epic`, run the story loop of the `epic-delivery` skill (part B) instead of the steps below; it resumes at the current story.
 1. **Precondition.** `node .claude/hooks/eng-state.mjs status` gives the ticket's project. The plan must be approved, or the ticket must be in quick mode. Otherwise output `[DEGRADED:missing-precondition:command.eng-implement] ...` and point to `/eng-start`. Stop.
 2. **Know the project.** Read `repos/<project>/CLAUDE.md` for its exact commands. Run them as `cd repos/<project> && <command>`.
 3. **Branch.** `git -C repos/<project> branch --show-current`. If on `main`, create `feature/<KEY>-short-desc` or `bugfix/<KEY>-short-desc` with `git -C repos/<project> switch -c <branch>`. Never work on `main`.

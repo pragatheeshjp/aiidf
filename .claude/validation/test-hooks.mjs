@@ -140,6 +140,40 @@ say("Approve.");
 expect("typed approve grants pending quick mode", ticket("PROJ-6").mode, "quick");
 expect("pending file is protected", hook("protect-files.mjs", { tool_name: "Write", cwd: T, tool_input: { file_path: join(T, "artifacts", ".pending-quick.json"), content: "{}" } }), 2);
 
+// ---- epics: one plan and one approval, then one story at a time ----
+const epic = () => JSON.parse(readFileSync(join(T, "artifacts", "EPIC-1", "state.json"), "utf8"));
+const story = (k) => epic().stories.find((t) => t.key === k);
+st("epic init", ["init", "EPIC-1", "shop", "--type", "epic"], 0);
+st("epic approve without stories", ["approve-plan"], 2);
+st("add story 1", ["add-story", "STORY-1", "--risk", "STANDARD", "--title", "List items"], 0);
+st("add story 2", ["add-story", "STORY-2", "--risk", "STANDARD"], 0);
+st("add story twice", ["add-story", "STORY-1", "--risk", "STANDARD"], 2);
+st("story-start before approval", ["story-start", "STORY-1", "--sha", "abc1234"], 2);
+writeFileSync(join(T, "artifacts", "EPIC-1", "epic-plan.md"), "# Epic plan\n" + "x".repeat(300));
+st("epic set-stage planned", ["set-stage", "planned"], 0);
+say("approve");
+expect("typed approve approves the epic plan", epic().planApproved, true);
+edit("repos/shop/src/e.ts", 2, "(epic, no story in progress) ");
+st("story-pass before review", ["story-pass", "STORY-1", "--sha", "def5678"], 2);
+st("story-start 1", ["story-start", "STORY-1", "--sha", "abc1234"], 0);
+edit("repos/shop/src/e.ts", 0, "(epic, story in progress) ");
+st("second story while one runs", ["story-start", "STORY-2", "--sha", "abc1234"], 2);
+for (let i = 1; i <= 3; i++) st(`review round ${i}`, ["story-review", "STORY-1"], 0);
+st("review round over the limit", ["story-review", "STORY-1"], 2);
+st("story-pass 1", ["story-pass", "STORY-1", "--sha", "def5678"], 0);
+expect("story 1 passed with its end commit", story("STORY-1").endSha, "def5678");
+edit("repos/shop/src/e.ts", 2, "(epic, between stories) ");
+st("add HIGH story after approval", ["add-story", "STORY-3", "--risk", "HIGH"], 0);
+expect("story added after approval needs approval", story("STORY-3").needsApproval, true);
+st("start unapproved story", ["story-start", "STORY-3", "--sha", "def5678"], 2);
+say("approve");
+expect("changed HIGH story needs a named approver", story("STORY-3").needsApproval, true);
+say("approve by Priya");
+expect("changed HIGH story approved by name", story("STORY-3").approvedBy, "Priya");
+st("start approved story", ["story-start", "STORY-3", "--sha", "def5678"], 0);
+st("replan story", ["story-replan", "STORY-3"], 0);
+edit("repos/shop/src/e.ts", 2, "(epic, story plan changed) ");
+
 // ---- product knowledge: only the knowledge-keeper agent opens it ----
 const kbFile = join(T, "product-knowledge", "shop", "knowledge.md");
 const kb = (tool, extra, want, label) => expect(`knowledge ${label}`, hook("protect-files.mjs", { tool_name: tool, cwd: T, ...extra }), want);

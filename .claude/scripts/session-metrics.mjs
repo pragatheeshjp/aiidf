@@ -74,10 +74,13 @@ if (arg === 'summary' || arg === 'ticket') {
   const note = `Sources: ${live} transcript(s), ${saved} saved-only session(s). Cost = API list prices.`;
   const warn = unknown.size ? `WARNING: no price for ${[...unknown].join(', ')}; priced like the newest model of the same family.` : '';
   if (want) {
-    const t = tickets[want];
-    if (asJson) { console.log(JSON.stringify({ ticket: want, found: !!t, ...(t || {}), unpricedModels: [...unknown] }, null, 2)); process.exit(0); }
+    // An epic counts with its stories (from its state file).
+    let keys = [want];
+    try { keys = keys.concat((JSON.parse(fs.readFileSync(path.join(process.cwd(), "artifacts", want, "state.json"), "utf8")).stories ?? []).map((x) => x.key)); } catch {}
+    const t = keys.map((k) => tickets[k]).filter(Boolean).reduce((a, u) => { if (!a) return { ...u }; for (const k of Object.keys(emptyUsage())) a[k] += u[k]; a.sessions = Math.max(a.sessions, u.sessions); return a; }, null);
+    if (asJson) { console.log(JSON.stringify({ ticket: want, includes: keys, found: !!t, ...(t || {}), unpricedModels: [...unknown] }, null, 2)); process.exit(0); }
     if (!t) { console.log(`${want}: no usage found in this workspace's sessions. ${note}`); process.exit(0); }
-    console.log(`${want}: ${n(t.calls)} API calls, ${n(t.output)} output tokens, ${n(t.cacheRead)} cache-read tokens, ${$(t.cost)} across ${t.sessions} session(s), subagents included. The current session counts up to now. ${note}`);
+    console.log(`${want}: ${n(t.calls)} API calls, ${n(t.output)} output tokens, ${n(t.cacheRead)} cache-read tokens, ${$(t.cost)} across ${t.sessions} session(s), subagents included${keys.length > 1 ? `, with ${keys.length - 1} stories` : ""}. The current session counts up to now. ${note}`);
     if (warn) console.log(warn);
     process.exit(0);
   }
@@ -157,7 +160,7 @@ for (const l of main) {
     if (c.type !== 'tool_use') continue;
     toolCounts[c.name] = (toolCounts[c.name] || 0) + 1;
     const cmd = c.input?.command || '';
-    const m = cmd.match(/eng-state\.mjs\s+(init|switch|quick)\s+([A-Z][A-Z0-9]+-\d+(?:-\d+)?)/);
+    const m = cmd.match(/eng-state\.mjs\s+(init|switch|quick|story-start)\s+([A-Z][A-Z0-9]+-\d+(?:-\d+)?)/);
     if (m && m[2] !== current) { current = m[2]; ticketAt.push([ts(l), current]); }
     if (c.name === 'Agent' || c.name === 'Task') spawnTicket.set(c.id, current);
   }

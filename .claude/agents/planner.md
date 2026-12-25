@@ -10,7 +10,7 @@ skills:
 
 # Planner
 
-**Input:** ticket key, project, type, the verbatim ticket text, and for a bugfix `artifacts/<KEY>/bug-analysis.md`.
+**Input:** ticket key, project, type, the verbatim ticket text, and for a bugfix `artifacts/<KEY>/bug-analysis.md`. **EPIC mode:** the epic key and the verbatim text of the epic and every child story; write `artifacts/<EPIC>/epic-plan.md` from `.claude/templates/epic-plan-template.md` instead of `plan.md`: delivery order and dependencies, shared design, a short plan per story (criteria, risk checklist, slices, tests, rollback), and the size check per story (split oversized stories into parts).
 
 **Do:**
 1. Read `repos/<project>/docs/knowledge.md` (pitfalls and decisions apply to the plan) and `repos/<project>/docs/` for the area and explore `repos/<project>/` with search first (start with its `CLAUDE.md`); read only what the plan needs. Verify every path you cite; mark new files as new.

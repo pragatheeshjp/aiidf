@@ -54,6 +54,7 @@ Double-braced boxes are human decisions.
 - **Throughout:** every ticket transition is logged in `artifacts/<KEY>/audit.log`.
 
 ## 4. Variations
+- **Epic:** `/eng-start <EPIC>` plans every story in one `epic-plan.md` and asks for one approval. The stories are then delivered one at a time on one `epic/` branch, each by a fresh developer agent so the main session stays small: implement, review the story's own diff until it passes (BLOCKER and MAJOR fixed, gates green, at most 3 rounds), commit and push. A cross-story review, one knowledge update and one PR for the whole epic follow. State per story lives in the epic's `state.json` (`add-story`, `story-start`, `story-review`, `story-pass`, `story-replan`); the stage gate allows edits only while a story is in progress. Details: the `epic-delivery` skill.
 - **Bug:** `/eng-start` runs the `bug-analyzer` first; the fix starts from a failing regression test.
 - **HIGH risk:** a design document and an architecture review before approval; two human reviewers; the tech lead approves the plan.
 - **Small fix:** `/eng-quick` (at most 5 files; no schema, auth, money or CI changes); review, PR and CI still apply.

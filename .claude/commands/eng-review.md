@@ -12,6 +12,7 @@ Arguments: `$ARGUMENTS` (optional ticket key and base branch; default base is `m
 AI review prepares human review. It never replaces CI or the human reviewers the risk level requires.
 
 ## Steps
+0. **Epic:** a story under review is reviewed inside the story loop (`epic-delivery` B3, base = the story's start SHA). When every story has passed, this command runs the wrap-up review (`epic-delivery` C1–C2).
 1. **Precondition.** `node .claude/hooks/eng-state.mjs status` gives the project; there must be commits against the base (`git -C repos/<project> diff --stat <base>...HEAD`). Otherwise say what is missing and stop.
 2. **Stage.** `node .claude/hooks/eng-state.mjs set-stage reviewing`.
 3. **Run the reviewers** for the risk level in `status`, each with the key, project and base branch:

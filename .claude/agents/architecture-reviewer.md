@@ -14,6 +14,7 @@ skills:
 
 **Modes (the caller says which):**
 - **DESIGN:** write `artifacts/<KEY>/design.md` following the `technical-design` skill.
+- **EPIC:** after every story passed, review the whole epic branch against `artifacts/<EPIC>/epic-plan.md`: do the stories fit together (shared design, boundaries, duplication between stories), and is every epic acceptance criterion met; read the per-story review summaries instead of re-reviewing every line. Write `artifacts/<EPIC>/epic-review.md`.
 - **REVIEW:** review `plan.md`, `design.md` or the diff (`git -C repos/<project> diff <base>...HEAD`) and write `artifacts/<KEY>/architecture-review.md` from `.claude/templates/review-template.md`.
 
 **Check (REVIEW):** layer direction (route → controller → service → repository; server vs client components); module boundaries and one owner per piece of data; public contract and backward compatibility; migration safety (expand, migrate, contract; RLS); duplication of existing modules; failure isolation, idempotency and observability; deviations from `.claude/rules/` and `repos/<project>/docs/adr/` (each needs a justification or a fix).

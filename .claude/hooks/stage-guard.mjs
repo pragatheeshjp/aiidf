@@ -79,6 +79,14 @@ if (state.mode === "quick") {
 
 if (!state.planApproved) deny(`the plan for ${key} is not approved (stage: ${state.stage}).`, "Finish /eng-start: present the plan and ask the developer to type \"approve\" in the chat (HIGH: \"approve by <tech lead>\"). Do not try another way.");
 
+// Epics: edits only while a story is in progress and its plan is approved.
+if (state.mode === "epic") {
+  const story = (state.stories ?? []).find((t) => t.key === state.currentStory);
+  if (!story || !["implementing", "reviewing"].includes(story.status)) deny(`epic ${key} has no story in progress, so ${raw} cannot be changed.`, "Start the next story first: node .claude/hooks/eng-state.mjs story-start <STORY> --sha <commit>. Do not try another way.");
+  if (story.needsApproval) deny(`the plan for ${story.key} changed and is not approved yet.`, "Show the changed story plan and ask the developer to type \"approve\". Do not try another way.");
+  process.exit(0);
+}
+
 // Bug fixes start from a failing regression test: until it is recorded, only test files may change.
 // Same pattern as TEST_FILE_RE in eng-state.mjs.
 const TEST_FILE_RE = /(^|\/)(__tests__|tests?|e2e)\/|\.(test|spec)\.[cm]?[jt]sx?$/;
