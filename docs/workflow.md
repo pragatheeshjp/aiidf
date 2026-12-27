@@ -59,6 +59,7 @@ Double-braced boxes are human decisions.
 - **HIGH risk:** a Design notes section in the plan, approved with it; the reviewer's HIGH security checklist; two human reviewers; the tech lead approves the plan.
 - **Small fix:** `/eng-quick` (at most 5 files; no schema, auth, money or CI changes); review, PR and CI still apply.
 - **Scope changes after approval:** `revoke-plan`, revise the plan, approve again.
+- **AI review comments on the PR:** `/eng-fix-review <PR-number>` reads the findings, verifies each against the code and fixes only the ones the developer approves. Human review and CI still apply.
 - **CI fails:** Claude reads the logs (`gh pr checks`, `gh run view`), explains the cause and proposes a fix; it never re-runs or bypasses a required check to get green.
 
 ## 5. Status of the integrations
