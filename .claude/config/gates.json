@@ -1,6 +1,6 @@
 {
-  "version": "2.2.0",
-  "note": "Quality gates per risk level. Coverage is on changed lines. Nothing here is satisfied by AI output alone: CI and the named humans remain required.",
+  "version": "2.3.0",
+  "note": "Quality gates per risk level. Tests prove the acceptance criteria and nothing more: one unit test per AC, or a manual check (integration or end-to-end) that the team runs and reports. Nothing here is satisfied by AI output alone: CI and the named humans remain required.",
   "always": [
     "lint",
     "typecheck",
@@ -9,41 +9,40 @@
     "secret_scan",
     "dependency_scan",
     "ci_green",
-    "ai_code_review",
-    "ai_security_review"
+    "ac_proof_per_criterion",
+    "ai_review"
   ],
+  "tests": {
+    "proof": "each acceptance criterion has exactly one proof: a unit test, or a manual check",
+    "unit": "written by Claude, test first; the whole unit suite runs before each commit and in CI",
+    "manual": "an AC that needs a real database, API or browser (integration or end-to-end) is a manual check: Claude writes the steps and expected result, records it (eng-state manual-add), comments on the Jira ticket and tells the developer it is pending from them; Claude never writes integration or Playwright tests",
+    "not_required": "coverage targets, extra edge-case tests, break-it checks",
+    "existing_tests": "never deleted, skipped or loosened to get green; changed only when the story's AC deliberately changes that behaviour"
+  },
   "never_automatic": [
     "plan_approval",
     "quick_mode_consent",
     "merge",
     "release",
     "production_deploy",
-    "jira_comment_or_transition_without_approval"
+    "jira_comment_or_transition_without_approval",
+    "manual_check_result"
   ],
+  "jira": "read, comment and status change only (after an approved draft); never create, edit, link or delete issues; a split stays in artifacts/ as part keys (KEY.1, KEY.2)",
   "levels": {
     "STANDARD": {
       "plan_approval": "developer",
       "human_reviewers": 1,
-      "coverage_changed_lines": 80,
-      "integration_tests": "when the change touches the database or an HTTP contract",
-      "e2e_tests": "not required",
-      "design_doc": "not required",
       "rollback_plan": "one line in the plan",
-      "coverage_changed_branches": 75,
-      "ai_review": "one combined code and security review (code-reviewer, COMBINED mode, Opus)"
+      "ai_review": "one code-reviewer run per story (Opus), including its security section"
     },
     "HIGH": {
       "plan_approval": "tech-lead",
       "human_reviewers": 2,
-      "coverage_changed_lines": 85,
-      "integration_tests": "required",
-      "e2e_tests": "required when a user journey is touched",
-      "design_doc": "required (design.md), reviewed by the architecture-reviewer",
-      "security": "security-reviewer agent plus a human security look",
       "rollback_plan": "documented steps in the plan",
-      "coverage_changed_branches": 80,
-      "break_it_check": "required: removing the core change makes a test fail",
-      "ai_review": "code-reviewer, security-reviewer and architecture-reviewer (Opus)"
+      "security": "the code-reviewer's HIGH security checklist plus a human security look",
+      "design": "a Design notes section in the plan, approved with it",
+      "ai_review": "one code-reviewer run per story (Opus) with the HIGH security checklist"
     }
   }
 }

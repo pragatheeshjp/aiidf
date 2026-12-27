@@ -8,7 +8,7 @@ Project: `repos/{{PROJECT}}` · Source: {{Jira URL or "manual"}} · Epic risk: {
 ## Stories in delivery order
 | # | Story | Title | Risk | Depends on | Size (slices) | Split? |
 |---|---|---|---|---|---|---|
-| 1 | {{KEY}} | {{title}} | {{STANDARD/HIGH}} | none | {{n}} | {{no / yes: parts}} |
+| 1 | {{KEY}} | {{title}} | {{STANDARD/HIGH}} | none | {{n}} | {{no / yes: parts KEY.1, KEY.2}} |
 
 ## Shared design
 {{Decisions every story relies on: structure, naming, shared modules, data model changes and in which story they land. Link ADRs.}}
@@ -24,8 +24,13 @@ Project: `repos/{{PROJECT}}` · Source: {{Jira URL or "manual"}} · Epic risk: {
 - **Acceptance criteria:** AC1 ..., AC2 ... (each testable)
 - **Risk checklist:** auth / data / contract / money / rollback / spread: {{yes/no/unsure + evidence}}
 - **Changes (slices):** S1 `path` (new/modified): what · AC n
-- **Tests:** which test proves each AC; levels required by the risk
+- **AC proof:** per AC, Unit (`path` › test) or Manual (integration / e2e: what is checked); no other tests
+- **Design notes (HIGH):** boundaries, data and RLS, auth, failure modes, rollout
 - **Rollback:** {{one line (STANDARD) or steps (HIGH)}}
+
+## Manual checks
+| Id | Story | AC | Kind | What is checked |
+|---|---|---|---|---|
 
 ## Out of scope
 ## Log

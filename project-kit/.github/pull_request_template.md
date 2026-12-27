@@ -8,14 +8,18 @@
 | Check | Command | Result |
 |---|---|---|
 | Lint / typecheck / build | | |
-| Unit tests | | |
-| Integration / e2e | | |
+| Unit suite | | |
+| CI | | |
 
-Coverage on changed lines: 
+| Acceptance criterion | Proof (unit test file › name, or manual check id) |
+|---|---|
+
+## Manual checks (integration / end-to-end, run by the team before this PR is marked ready)
+- [ ] <!-- id (integration / e2e): what is checked; steps -->
 
 ## Risk and gates
 Risk level: STANDARD / HIGH
-<!-- For each gate: met, unmet or not yet run (CI, human review, security review). -->
+<!-- For each gate: met, unmet or not yet run (CI, AI review, human review, manual checks). -->
 
 ## Data, contract and rollout
 <!-- Migrations, API changes, flags; or "none". How to roll back. -->
@@ -24,7 +28,8 @@ Risk level: STANDARD / HIGH
 1.
 
 ## Checklist
-- [ ] Acceptance criteria met
-- [ ] Tests added or updated (written first for new behaviour and bug fixes)
+- [ ] Every acceptance criterion has its proof (unit test written first, or a manual check)
+- [ ] Manual checks run and ticked
+- [ ] No existing test deleted, skipped or loosened
 - [ ] No secrets or debug code
 - [ ] Docs updated

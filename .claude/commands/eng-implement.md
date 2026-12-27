@@ -16,17 +16,17 @@ Arguments: `$ARGUMENTS` (optional ticket key; default is the active ticket)
 3. **Branch.** `git -C repos/<project> branch --show-current`. If on `main`, create `feature/<KEY>-short-desc` or `bugfix/<KEY>-short-desc` with `git -C repos/<project> switch -c <branch>`. Never work on `main`.
 4. **Stage.** `node .claude/hooks/eng-state.mjs set-stage implementing`.
 5. **Work slice by slice** from `artifacts/<KEY>/plan.md` (quick mode: the one small fix described in the reason):
-   - **Tests first.** Write the tests for the slice (`testing` skill) and run them: they must fail for the right reason. Bug fixes start from the failing regression test.
+   - **AC proof first** (`testing` skill): the unit test for each AC in the slice, run and failing for the right reason. An AC that needs a real database, API or browser is a manual check: write its steps, `manual-add` it, and tell the developer it is pending from them. No other tests. Bug fixes start from the failing regression test.
    - **Implement** the smallest change that makes them pass. The standards for each area load automatically from `.claude/rules/` when you open matching files; follow them.
-   - **Check** after each slice: lint, typecheck and the affected tests. Fix until green.
+   - **Check** after each slice: lint, typecheck and the AC tests. Before each commit: the whole unit suite and the build. Fix until green.
    - **Commit** the finished slice: `git -C repos/<project> add <files>` then `git -C repos/<project> commit -m "<type>(<KEY>): ..."` (a permission prompt appears for the commit).
    **Bug fix first step:** write the regression test named in the plan, run it and show it failing for the reported reason, then record it: `node .claude/hooks/eng-state.mjs confirm-repro --test <path in the project>`. Until then the gate allows only test files.
-   For a large independent slice you may delegate to the `developer` agent, and test-writing to the `testing-agent`; otherwise work in this session so the developer can follow.
+   For a large independent slice you may delegate to the `developer` agent; otherwise work in this session so the developer can follow.
 6. **Stay in scope and in the project.** If the plan is wrong or incomplete, stop and say what you found. A material change needs `revoke-plan`, a revised plan and a new approval via `/eng-start`. In quick mode, if the gate says the limit is reached, stop: the developer can promote the ticket.
-7. **Verify everything once:** lint, typecheck, the full test suite with coverage, and the build. Quote the exact commands and real results. Compare coverage on changed lines with the level's target in `.claude/config/gates.json`. Anything that cannot run is `[DEGRADED:...]`, not passed.
+7. **Verify everything once:** lint, typecheck, the whole unit suite and the build. Quote the exact commands and real results, and the AC → proof table (manual checks: pending from the developer). Anything that cannot run is `[DEGRADED:...]`, not passed.
 8. **Docs.** If behaviour, a contract, the schema or setup changed, update the project's docs in the same branch (`documentation-generation` skill), including an ADR for any lasting decision.
 9. **Report:** slices done, files changed, the verification results, what was not run, open concerns. Next step: `/eng-review`.
 
 ## Rules
-- Never weaken, skip or delete a test to get green. Never touch `.env*`, lockfiles by hand, or the database of anything but the local stack.
+- Never weaken, skip or delete a test to get green; never write integration or Playwright tests (manual checks instead). Never touch `.env*`, lockfiles by hand, or the database of anything but the local stack.
 - If a hook or permission blocks you, stop and ask; do not try another way.

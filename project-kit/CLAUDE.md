@@ -17,7 +17,7 @@ Next.js (App Router) + React + TypeScript (strict) in `apps/web`; Node.js + Expr
 - Lint / format / typecheck / build: `pnpm lint` / `pnpm format` / `pnpm typecheck` / `pnpm build`
 - New DB migration: `supabase migration new <name>`  ·  Reset local DB: `supabase db reset`
 
-**Script contract** (CI calls these names; keep them in the root `package.json`): `format`, `format:check`, `lint`, `typecheck`, `test`, `test:coverage`, `build`; optional `test:integration`, `test:e2e`.
+**Script contract** (CI calls these names; keep them in the root `package.json`): `format`, `format:check`, `lint`, `typecheck`, `test`, `test:coverage`, `build`. No integration or end-to-end test scripts: those acceptance criteria are manual checks the team runs.
 
 ## Architecture
 - API layers: route → controller (parse, validate) → service (business rules) → repository (database). Dependencies point inward only.

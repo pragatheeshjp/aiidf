@@ -168,7 +168,7 @@ for (const l of main) {
     if (c.type !== 'tool_use') continue;
     toolCounts[c.name] = (toolCounts[c.name] || 0) + 1;
     const cmd = c.input?.command || '';
-    const m = cmd.match(/eng-state\.mjs\s+(init|switch|quick|story-start)\s+([A-Z][A-Z0-9]+-\d+(?:-\d+)?)/);
+    const m = cmd.match(/eng-state\.mjs\s+(init|switch|quick|story-start)\s+([A-Z][A-Z0-9]+-\d+(?:-\d+)?(?:\.\d+)?)/);
     if (m && m[2] !== current) { current = m[2]; ticketAt.push([ts(l), current]); }
     if (c.name === 'Agent' || c.name === 'Task') spawnTicket.set(c.id, current);
   }
@@ -204,7 +204,7 @@ if (fs.existsSync(subDir)) {
       perModel[model] ||= emptyUsage(); addUsage(perModel[model], model, l.message.usage);
     }
     const times = lines.map(ts).filter((x) => !Number.isNaN(x));
-    const tk = spawnTicket.get(meta.toolUseId) || (meta.description?.match(/[A-Z][A-Z0-9]+-\d+(?:-\d+)?/) || [])[0] || ticketFor(times[0]);
+    const tk = spawnTicket.get(meta.toolUseId) || (meta.description?.match(/[A-Z][A-Z0-9]+-\d+(?:-\d+)?(?:\.\d+)?/) || [])[0] || ticketFor(times[0]);
     perTicket[tk] ||= emptyUsage();
     for (const l of assistantCalls(lines)) if (l.message.model !== '<synthetic>') addUsage(perTicket[tk], l.message.model, l.message.usage);
     agents.push({ type: meta.agentType, description: meta.description, ticket: tk, model, peakContext: peak, minutes: activeMin(times), wallMinutes: times.length ? (Math.max(...times) - Math.min(...times)) / 60000 : 0, ...u });

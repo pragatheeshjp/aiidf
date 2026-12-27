@@ -1,6 +1,6 @@
 ---
 name: solution-planning
-description: Turn a ticket into a reviewable plan: testable acceptance criteria, open questions, the risk checklist, approach, file-level changes, tests and rollback. Use when writing or revising plan.md.
+description: Turn a ticket into a reviewable plan: testable acceptance criteria, open questions, the risk checklist, approach, file-level changes, the proof for each criterion and rollback. Use when writing or revising plan.md.
 ---
 
 # solution-planning
@@ -15,8 +15,8 @@ Fill `.claude/templates/plan-template.md` as `artifacts/<KEY>/plan.md` for the t
    - cut by outcome a user or caller can see working ("list invoices", "export invoices"), not by layer (never "frontend part" / "backend part");
    - each part ships, is tested and can be reverted on its own; a schema change goes in the first part that needs it, additive only;
    - every acceptance criterion belongs to exactly one part; list the order and what each part depends on;
-   - aim for 2 to 4 parts. Then plan only part 1 in detail; the rest stay one row each.
+   - aim for 2 to 4 parts, keyed under the original ticket: `<KEY>.1`, `<KEY>.2` (they live in artifacts only; Jira keeps the one ticket). Then plan only part 1 in detail; the rest stay one row each.
    A big but tightly coupled change that cannot be cut this way stays one ticket: say why in one line.
-7. **Tests.** Every criterion maps to at least one test; add the levels the risk level requires in `.claude/config/gates.json`. Bug fixes start with a failing regression test.
+7. **AC proof.** Each criterion gets exactly one proof: a unit test, or a manual check (integration or e2e) when it needs a real database, API or browser; say what each manual check verifies. No other tests. Bug fixes start with a failing regression unit test. HIGH: fill Design notes (`technical-design` skill).
 8. **Data, contract, rollback.** Migrations (additive first, RLS on every table), API changes and compatibility, and how to revert.
 Keep the plan under about 150 lines. Cite the files you inspected.

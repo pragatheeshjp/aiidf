@@ -11,7 +11,7 @@ flowchart TD
   Q --> AP{{Developer approves the plan<br>tech lead for HIGH risk}}
   AP --> IM["/eng-implement<br>branch, tests first, code, verify"]
   IM --> CM{{Developer approves commits}}
-  CM --> RV["/eng-review<br>code + security reviewers in parallel"]
+  CM --> RV["/eng-review<br>one code-reviewer"]
   RV --> FX{{Developer decides on findings}}
   FX --> PR["/eng-pr<br>PR text with evidence"]
   PR --> PP{{Developer approves push and PR}}
@@ -34,16 +34,16 @@ Double-braced boxes are human decisions.
 | 4 | Claude proposes a technical implementation plan | `plan.md`: approach, changes, tests, risk checklist | planner, `solution-planning` | |
 | 5 | Developer reviews and approves the plan | the developer types `approve` (HIGH: `approve by <tech lead>`); `approve-prompt.mjs` records it | stage gate opens | **yes** (tech lead for HIGH) |
 | 6 | Claude implements the changes | `/eng-implement`, slice by slice | path-scoped rules, format hook | approves commits |
-| 7 | Claude generates unit and integration tests | Tests first in each slice | `testing` skill | |
-| 8 | Testing executes the relevant test suites | Affected tests per slice, full suite at the end | `testing-agent` on request | |
+| 7 | Claude proves each acceptance criterion | One unit test per AC, written first; an AC that needs a real database, API or browser becomes a manual check (steps, Jira comment, "pending from you") | `testing` skill, `manual-add` | runs the manual checks |
+| 8 | Testing executes the relevant test suites | AC tests per slice; the whole unit suite, lint, typecheck and build before each commit | `testing` skill | reports manual results |
 | 9 | Code review of the implementation | `/eng-review` | `code-reviewer` | decides on findings |
-| 10 | Additional security checks | `/eng-review`: Security section of the combined review (STANDARD) or `security-reviewer` (HIGH) | CodeQL in CI | decides on findings |
+| 10 | Additional security checks | `/eng-review`: the code-reviewer's Security section (HIGH: its HIGH checklist) | CodeQL in CI | decides on findings |
 | 11 | Developer addresses identified issues | Fix loop, at most two rounds | | **yes** |
 | 12 | Claude prepares the commit and pull request, with 0–3 lines for the project's `docs/knowledge.md` | `/eng-pr`, `pr-preparation` skill | `gh pr create` | **yes** (knowledge lines, push and PR) |
 | 13 | GitHub Actions run CI checks | `ci.yml`, `codeql.yml` on the PR | GitHub Actions | |
 | 14 | Reviewers approve the pull request | GitHub review, CODEOWNERS | branch protection | **yes** |
 | 15 | Code is merged per branch protection | Squash merge | branch protection | **yes** |
-| 16 | Jira is updated with implementation and testing status | `jira-update` skill: comment and transition | Atlassian MCP (write, ask) | **yes** (exact text) |
+| 16 | Jira is updated with implementation and testing status | `jira-update` skill: comment and transition only, including "Manual test pending" comments; never create, edit, link or delete | Atlassian MCP (write, ask), `jira-guard.mjs` | **yes** (exact text) |
 | 17 | Documentation is updated where required | In `/eng-implement` step 7 | `documentation-generation`, `documentation-agent` | reviews in the PR |
 
 ## 3. What is enforced at each point
@@ -54,9 +54,9 @@ Double-braced boxes are human decisions.
 - **Throughout:** every ticket transition is logged in `artifacts/<KEY>/audit.log`.
 
 ## 4. Variations
-- **Epic:** `/eng-start <EPIC>` plans every story in one `epic-plan.md` and asks for one approval. The stories are then delivered one at a time on one `epic/` branch, each by a fresh developer agent so the main session stays small: implement, review the story's own diff until it passes (BLOCKER and MAJOR fixed, gates green, at most 3 rounds), commit and push. A cross-story review, one knowledge update and one PR for the whole epic follow. State per story lives in the epic's `state.json` (`add-story`, `story-start`, `story-review`, `story-pass`, `story-replan`); the stage gate allows edits only while a story is in progress. Details: the `epic-delivery` skill.
+- **Epic:** `/eng-start <EPIC>` plans every story in one `epic-plan.md` and asks for one approval. The stories are then delivered one at a time on one `epic/` branch, each by a fresh developer agent so the main session stays small: implement (one unit test per AC; manual checks handed to the developer), review the story's own diff with the one code-reviewer until it passes (BLOCKER and MAJOR fixed, gates green, at most 3 rounds), commit and push. A cross-story review (code-reviewer, EPIC mode), one knowledge update, the Jira comments (including "Manual test pending" per manual check) and one PR for the whole epic follow. A manual check the developer reports failed reopens its story (`manual-result`); `close` refuses while checks are open. State per story lives in the epic's `state.json` (`add-story`, `story-start`, `story-review`, `story-pass`, `story-replan`, `manual-add`, `manual-result`); the stage gate allows edits only while a story is in progress. Details: the `epic-delivery` skill.
 - **Bug:** `/eng-start` runs the `bug-analyzer` first; the fix starts from a failing regression test.
-- **HIGH risk:** a design document and an architecture review before approval; two human reviewers; the tech lead approves the plan.
+- **HIGH risk:** a Design notes section in the plan, approved with it; the reviewer's HIGH security checklist; two human reviewers; the tech lead approves the plan.
 - **Small fix:** `/eng-quick` (at most 5 files; no schema, auth, money or CI changes); review, PR and CI still apply.
 - **Scope changes after approval:** `revoke-plan`, revise the plan, approve again.
 - **CI fails:** Claude reads the logs (`gh pr checks`, `gh run view`), explains the cause and proposes a fix; it never re-runs or bypasses a required check to get green.

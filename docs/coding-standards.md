@@ -125,17 +125,19 @@ Business logic in controllers or components; SQL outside repositories; `any` and
 
 | Level | Purpose | Tools | Rules |
 |---|---|---|---|
-| **Unit** | Rules and pure logic | Vitest or Jest, React Testing Library | Fast, deterministic, no network or database; one behaviour per test; Arrange-Act-Assert. |
-| **Integration** | Services with a real database | Vitest/Jest, local Supabase/Postgres (Docker or Testcontainers) | Own data per test via factories, isolated and order-independent; verify constraints and RLS both ways. |
-| **API** | HTTP contract | supertest against the real app | Status codes, schema, validation failures, 401/403/404/409, error shape; contract checks against OpenAPI. |
-| **End-to-end** | Critical user journeys only | Playwright Test | Few, stable, against a local/preview stack with dummy accounts; required for HIGH risk changes touching a journey. |
-| **Regression** | A fixed bug stays fixed | any of the above | Every bug fix starts with a test that fails first. |
+**Rule: each acceptance criterion has exactly one proof, and nothing more is written.**
 
-- **Coverage:** measured on **changed lines**: lines STANDARD 80% / HIGH 85%, branches STANDARD 75% / HIGH 80%; overall coverage must not fall. Coverage is a floor: review the assertions, not only the number.
+| Proof | When | Tools | Rules |
+|---|---|---|---|
+| **Unit test** | Every AC that can be shown without a real database, API or browser (including route tests with faked dependencies) | Vitest, React Testing Library, supertest on the in-memory app | Written first; fast, deterministic, no network or database; one behaviour per test; Arrange-Act-Assert. |
+| **Manual check** (integration or end-to-end) | An AC that needs a real database (RLS both ways), a real external API or a browser journey | The team, on the local stack | Claude writes preconditions, steps and expected result, records it and comments on the Jira ticket; the developer runs it and reports the result; the PR lists it as a checkbox. |
+| **Regression** | A fixed bug stays fixed | Unit test | Every bug fix starts with a test that fails first. |
+
+- **Not required:** coverage targets, extra edge-case tests, break-it checks, integration or Playwright test suites.
 - **Test data:** factories/builders with dummy data; no production data, ever; seeds are deterministic; secrets for tests are fake and clearly labelled.
 - **Mocking:** mock only at the boundary (HTTP clients, queues, clock, randomness); prefer small fakes over mocks; never mock the unit under test or domain logic; contract-test the fakes against the real service where it matters.
 - **Quality of tests:** named by behaviour, independent, no `sleep`, no order dependence; flaky tests are fixed or quarantined with a ticket within a sprint. Never skip, weaken or delete a failing test to get green.
-- **In CI:** on every PR run lint, typecheck, unit, integration, build; E2E on `main` and for PRs that touch a critical journey; nightly full E2E and dependency scan. A failing required check blocks the merge.
+- **In CI:** on every push and PR run format, lint, typecheck, the unit suite, build, dependency audit, secret scan and CodeQL. A failing required check blocks the merge. Existing tests are never deleted, skipped or loosened to get green.
 
 ## Part 4. Quality standards
 
@@ -156,7 +158,7 @@ Business logic in controllers or components; SQL outside repositories; `any` and
 2. Layers inward only; business rules in services; no SQL outside repositories.
 3. Typed errors, one error shape, no swallowed exceptions, structured logs with a correlation id, no secrets in logs.
 4. `strict` TypeScript, no `any`, schemas as the source of types.
-5. Tests first for new behaviour and every bug; coverage on changed lines by risk level; never skip a failing test.
+5. One proof per acceptance criterion (unit test first, or a manual check); a failing test first for every bug; never skip a failing test.
 6. Branch `feature|bugfix|hotfix/<KEY>-...`, Conventional Commits with the key, squash merge, humans merge and release.
 7. Pin Actions to SHAs, Dependabot on, no secrets in code, `.env*` never read by agents.
 8. Evidence before "done": quote the real lint, typecheck, test and build output.

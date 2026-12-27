@@ -25,28 +25,31 @@ Project: `repos/{{PROJECT}}` · Type: {{feature | bugfix | chore}} · Risk: {{ST
 | spread | | |
 
 ## Size
-<!-- Split when there are more than 5 slices, or web, API and database schema change together (solution-planning skill, step 6). -->
+<!-- Split when there are more than 5 slices, or web, API and database schema change together (solution-planning skill, step 6). Parts stay in artifacts/ under this key (KEY.1, KEY.2); no new Jira issues. -->
 Slices: {{n}} · Parts touched: {{web / API / database schema / jobs}} · Split recommended: {{no | yes}} · Reason: {{one line}}
 
 {{If yes: the proposed parts, in order. One row per part.}}
 | Part | Outcome a user or caller can see | Criteria covered | Depends on |
 |---|---|---|---|
-| 1 | {{}} | AC {{n}} | none |
+| {{KEY}}.1 | {{}} | AC {{n}} | none |
 
 ## Approach
 {{The simplest design that meets every criterion, and why. Alternatives rejected, one line each. Link ADRs or docs/.}}
+
+## Design notes (HIGH only)
+{{technical-design skill: boundaries, data flow, schema and RLS, auth checks, failure modes, rollout. Approved with the plan.}}
 
 ## Changes
 | # | Slice | File / area | Change | Criteria covered |
 |---|---|---|---|---|
 | 1 | S1 | `{{path relative to the project}}` ({{new | modified}}) | {{what}} | AC {{n}} |
 
-## Tests
-| Level | What | Covers | Test files |
-|---|---|---|---|
-| unit | {{}} | AC {{n}} | `{{path}}` |
-
-Gate targets for this risk level: coverage on changed lines {{n}}%, integration {{}}, e2e {{}}.
+## AC proof
+<!-- One proof per AC. Unit test unless the AC needs a real database, API or browser: then a manual check the team runs. No other tests. -->
+| AC | Proof | Detail |
+|---|---|---|
+| AC1 | Unit | `{{path}}` › {{test name}} |
+| AC2 | Manual (integration / e2e) | {{what is checked; steps go to manual-checks.md}} |
 
 ## Data and contract changes
 {{Migrations, RLS policies, API changes; or "none".}}

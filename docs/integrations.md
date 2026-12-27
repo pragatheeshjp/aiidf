@@ -35,10 +35,10 @@ Integration architecture for Claude Code at our company: what is built in, what 
 ### Permission policy for MCP tools (in `settings.json`)
 | Rule | Entries |
 |---|---|
-| **Allow** (read-style names) | `mcp__atlassian__get*`, `list*`, `search*`, `discover`, `executeRead`; `mcp__github__get_*`, `list_*`, `search_*`, `issue_read` |
-| **Ask** (every write) | `addOrEditJiraIssueComment`, `transitionJiraIssue`, `editJiraIssue`, `createJiraIssue`, worklog/link/Confluence writes, `executeWrite` |
-| **Deny** | `executeDestructive`, `delete*`, `createJiraProject`, `updateJiraProject`, `updateJiraScreen`, `mcp__github__actions_run_trigger` |
-Globs work only after the literal `mcp__<server>__` prefix; rules with parentheses on `mcp__` entries are ignored. Deny is checked first, then ask, then allow. Jira writes go through the `jira-update` skill: drafted text, developer approval in chat, then a permission prompt (two gates).
+| **Allow** (read-style names) | `mcp__atlassian__get*`, `list*`, `search*`, `discover`, `executeRead`, and `get*`, `list*`, `search*`, `lookup*` for `mcp__atlassian-mcp-v2__` and `mcp__claude_ai_Atlassian__`; `mcp__github__get_*`, `list_*`, `search_*`, `issue_read` |
+| **Ask** (every write) | comment (`addCommentToJiraIssue`, `addOrEditJiraIssueComment`), `transitionJiraIssue`, `executeWrite`, on all three server names; Confluence writes |
+| **Deny** | on all three server names: `createJiraIssue`, `editJiraIssue`, `createJiraIssueLink`, `createIssueLink`, worklogs, `executeDestructive`; and `delete*`, `createJiraProject`, `updateJiraProject`, `updateJiraScreen`, `mcp__github__actions_run_trigger` |
+Globs work only after the literal `mcp__<server>__` prefix; rules with parentheses on `mcp__` entries are ignored. Deny is checked first, then ask, then allow. Jira writes go through the `jira-update` skill: drafted text, developer approval in chat, then a permission prompt (two gates). The `jira-guard.mjs` hook backs this for any server whose name contains "atlassian" (the test runs used `atlassian-mcp-v2` and the claude.ai connector, which the `mcp__atlassian__` rules alone did not match): reads pass, a comment or status change needs `jira-draft.md`, everything else is blocked, including inside `executeWrite`.
 
 ## 3. MCP server evaluation
 
@@ -106,8 +106,8 @@ AI review is never authoritative; these run in GitHub Actions and gate the merge
 | Secrets | **GitHub secret scanning + push protection**; **Gitleaks** | Block/find committed secrets | Repo settings; `gitleaks/gitleaks-action` (a licence key may be needed for org repos) |
 | Dependencies | **Dependabot**, `npm audit`, **OSV-Scanner** (`google/osv-scanner-action`), Trivy | Known-vulnerable packages and images | PR scan fails on new vulnerabilities. **Pin every third-party action to a full commit SHA** (see the Trivy action compromise, §4). |
 | Code quality | ESLint, Prettier, `tsc`, SonarQube/SonarCloud (optional, not evaluated) | Lint, format, types, quality gates | Required checks in branch protection |
-| Unit/integration | Vitest or Jest, supertest, Testcontainers for Node | Test runners, HTTP tests, real Postgres in containers | Role confirmed from general knowledge, not re-verified |
-| E2E | Playwright Test | Browser tests for critical journeys | Tier-driven (HIGH and above) |
+| Unit | Vitest or Jest, supertest (in-memory app, faked dependencies) | One test per acceptance criterion | Role confirmed from general knowledge, not re-verified |
+| Integration / E2E | Manual checks by the team | AC that need a real database, API or browser | Not automated (2.3.0) |
 | Docs | TypeDoc, OpenAPI + Redocly CLI, Mermaid | API docs from TSDoc, spec lint/preview, diagrams in Markdown | Role from general knowledge |
 
 ## 8. Organisation controls and auditing

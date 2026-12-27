@@ -1,38 +1,32 @@
 # Agent architecture
 
-Eleven specialised agents in `.claude/agents/`. Each runs in its own context window, takes a small input, writes one file under `artifacts/<KEY>/` and replies with a short summary. None of them can approve a plan, change ticket state, write to Jira, commit, merge or release.
+Eight specialised agents in `.claude/agents/`. Each runs in its own context window, takes a small input, writes one file under `artifacts/<KEY>/` and replies with a short summary. None of them can approve a plan, change ticket state, write to Jira, commit, merge or release.
 
 ## 1. Roster
 
 | Agent | Responsibility | Called by | Model | Tools | Skills |
 |---|---|---|---|---|---|
 | **planner** | Acceptance criteria, open questions, risk checklist, plan | `/eng-start` | opus | Read, Glob, Grep, Write | solution-planning |
-| **code-reviewer** | Diff review for correctness, tests, standards | `/eng-review` | opus | Read, Glob, Grep, Bash, Write | team-code-review |
-| **security-reviewer** | Security review with exploit reasoning | `/eng-review`, HIGH risk | opus | Read, Glob, Grep, Bash, Write | (own checklist) |
+| **code-reviewer** | The one reviewer: AC proof, correctness, security (HIGH checklist for HIGH risk); EPIC mode at the epic wrap-up | `/eng-review`, epic story loop | opus | Read, Glob, Grep, Bash, Write | team-code-review |
 | **bug-analyzer** | Reproduce, root cause, fix proposal, regression test | `/eng-start` on bugfix tickets | opus | Read, Glob, Grep, Bash, Write | bug-fixing |
-| **testing-agent** | Test-first, verification, regression tests, failure analysis | on request, large slices | sonnet | Read, Glob, Grep, Write, Edit, Bash | testing |
-| architecture-reviewer | Design and architecture review | `/eng-start`, `/eng-review` for HIGH risk | opus | Read, Glob, Grep, Bash, Write | technical-design |
-| developer | Implements one large, independent slice | on request from `/eng-implement` | sonnet | Read, Glob, Grep, Write, Edit, Bash | testing |
+| developer | Implements a large slice, or a whole epic story (STORY mode): one unit test per AC, manual checks for the team | `/eng-implement`, epic story loop | sonnet | Read, Glob, Grep, Write, Edit, Bash | testing |
 | requirement-analyst | Refines an unclear story before planning | backlog refinement | sonnet | Read, Glob, Grep, Write | solution-planning |
 | documentation-agent | TSDoc, README, OpenAPI, ADRs, `docs/` | on request | sonnet | Read, Glob, Grep, Bash, Write, Edit | documentation-generation |
 | release-agent | Release readiness, version proposal, release notes | before a release | sonnet | Read, Glob, Grep, Bash, Write | pr-preparation |
 | knowledge-keeper | Builds, updates and answers from `product-knowledge/<project>/knowledge.md`; the only agent that may open it | `/eng-ask`, `/eng-pr` | opus for BUILD, sonnet for UPDATE and ASK | Read, Glob, Grep, Bash, Write, Edit | (own steps) |
 
-The first five are the daily flow. The other five cover the remaining roles (Architecture, Development, Requirement Analyst, Documentation, Release) and are called when the work needs them.
+planner, code-reviewer, bug-analyzer and developer are the daily flow. The others cover the remaining roles (Requirement Analyst, Documentation, Release, product knowledge) and are called when the work needs them. Testing has no agent: each AC gets one unit test written with the code, or a manual check the team runs.
 
-**Independent or subagent?** All eleven are subagents: a command in the main session calls them, or a developer asks for one by name ("use the bug-analyzer on PROJ-12"). None runs unattended. Day-to-day implementation happens in the main session, where the developer can watch and steer; the `developer` agent is for a large slice that does not need steering.
+**Independent or subagent?** All eight are subagents: a command in the main session calls them, or a developer asks for one by name ("use the bug-analyzer on PROJ-12"). None runs unattended. Day-to-day implementation happens in the main session, where the developer can watch and steer; the `developer` agent is for a large slice that does not need steering.
 
 ## 2. Inputs, outputs and context
 
 | Agent | Needs as input | Must produce | Context it loads |
 |---|---|---|---|
 | planner | Ticket key, project, type, verbatim ticket text; bug analysis for bugs | `plan.md` from the template; reply with counts and the biggest risk | `docs/` for the area and only the code the plan touches |
-| code-reviewer | Ticket key, project, base branch | `review.md`: severity counts, findings with `file:line`, quoted code, concrete failure and fix; what was not checked | The diff, the plan, the files the diff touches |
-| security-reviewer | Ticket key, project, base branch | `security-review.md`: severity, location, exploit scenario, fix; never a secret value | The diff and each input's path from entry point to sink |
+| code-reviewer | Key, project, base (branch or story start SHA), risk level, mode (STORY or EPIC) | `review.md` (EPIC: `epic-review.md`): severity counts, AC proof check, findings with `file:line`, quoted code, concrete failure (security: exploit scenario) and fix; what was not checked | The diff, the plan, the files the diff touches |
 | bug-analyzer | Ticket key, project, the report (steps, expected, actual, logs, versions) | `bug-analysis.md`: reproduction, evidence, one-sentence root cause with proof, minimal fix, regression test; or "not reproduced" plus what is missing | The failing path, recent changes to it |
-| testing-agent | Ticket key, project, mode (TEST-FIRST, VERIFY, REGRESSION) | Tests; `test-evidence.md` with commands, real results, coverage on changed lines, classified failures | Acceptance criteria and the units under test |
-| architecture-reviewer | Ticket key, project, mode (DESIGN or REVIEW), base branch for a diff | `design.md` or `architecture-review.md` | Plan or diff, surrounding modules, the project's ADRs |
-| developer | Ticket key, project, the slice of the approved plan | Code for the slice, real lint/typecheck/test output, a list of files changed | One slice and the files it touches |
+| developer | Ticket key, project, the slice of the approved plan (STORY mode: epic and story key) | Code and one unit test per AC, manual checks written for AC that need a real database, API or browser, real lint/typecheck/unit/build output, files changed | One slice and the files it touches |
 | requirement-analyst | Ticket key, project, verbatim ticket text, type | `requirements.md`: goal, criteria, open questions, conflicts with existing behaviour | Ticket, `docs/`, a light skim of the code |
 | documentation-agent | Ticket key, project, base branch | Updated docs; list of files changed and unverifiable claims | The diff, the plan, existing docs |
 | release-agent | Project, last tag, tickets included | `readiness.md`, proposed version, `release-notes.md` | Commits since the tag, CI and review status |
@@ -44,11 +38,14 @@ Agents receive only the key, the project and a few parameters; they read artifac
 
 | Capability | Who | Enforced by |
 |---|---|---|
-| Change code under `repos/<project>/` | Main session, developer, testing-agent, documentation-agent | Stage gate: the active ticket's project only, with an approved plan or quick mode within limits |
+| Change code under `repos/<project>/` | Main session, developer, documentation-agent | Stage gate: the active ticket's project only, with an approved plan or quick mode within limits |
 | Write reports under `artifacts/<KEY>/` | All agents | Allow rule; ticket state files are protected |
 | Run read-only git, tests and lint | Reviewers, analysts, release-agent | Permission rules; destructive commands blocked by hook |
 | Approve a plan, grant quick mode, close a ticket | Humans only | Approval and quick mode: the developer types `approve`, recorded by a hook on the message; Claude is blocked from running them; close: "ask" permission |
-| Commit, push, open a PR, write to Jira | Main session only, after the developer approves | "Ask" permissions |
+| Commit, push, open a PR | Main session only, after the developer approves | "Ask" permissions |
+| Jira: comment or status change | Main session only, after an approved draft | `jira-guard.mjs` (needs `jira-draft.md`) and "ask" permissions |
+| Jira: create, edit, link, delete, worklog | Nobody | `jira-guard.mjs` on every Atlassian server name, plus deny rules |
+| Record a manual check result | Main session, only from the developer's report | `manual-result` is an "ask" permission and needs `--by` |
 | Merge, tag, release, deploy | Humans only | Deny rules and hook |
 Reviewers are read-only by instruction and permission rules, not by tool restriction (they need Bash for git and Write for their report). **UNVERIFIED:** that an explicit `tools:` list also keeps MCP tools away from an agent.
 
@@ -58,27 +55,21 @@ Reviewers are read-only by instruction and permission rules, not by tool restric
 flowchart LR
   S["/eng-start"] --> BA[bug-analyzer<br>bugfix only] --> PL[planner]
   S --> PL
-  PL --> AR1[architecture-reviewer<br>HIGH risk only] --> AP{{Developer approves plan}}
-  PL --> AP
-  AP --> IM["/eng-implement<br>main session, test-first"]
-  IM --> RV["/eng-review"]
-  subgraph PAR [in parallel, read-only]
-    CR[code-reviewer]
-    SR[security-reviewer]
-    AR2[architecture-reviewer<br>HIGH risk only]
-  end
-  RV --> PAR --> FX[fix findings<br>max 2 rounds] --> PR["/eng-pr"]
+  PL --> AP{{Developer approves plan}}
+  AP --> IM["/eng-implement<br>one unit test per AC first"]
+  IM --> MC[manual checks<br>pending from the developer]
+  IM --> RV["/eng-review"] --> CR[code-reviewer<br>read-only] --> FX[fix findings<br>max 2 rounds] --> PR["/eng-pr"]
   PR --> CI[CI + human review] --> MG{{Human merges}}
 ```
 - **Sequential,** because each step needs the previous output: bug analysis → plan → approval → implementation → review → PR → CI and human review → merge.
-- **Parallel:** the reviewers. They read the same diff and write different files.
+- **Parallel:** nothing by default. There is one reviewer per ticket or story; manual checks run by the team in parallel with the flow and block only the PR being marked ready.
 - **Never parallel:** two things that edit the same files; two active tickets in one workspace copy.
 - **Commands:** agents run from the workspace root and must use the relative forms (`git -C repos/<project> ...`, `cd repos/<project> && npm ...`). In testing, background agents that used an absolute path or `cd` before git had those commands refused; the agent files now say so explicitly.
-- **Disagreement** between reviewers is shown side by side; the developer decides.
+- **Disagreement** with a review finding is shown side by side with the evidence; the developer decides.
 - **Failure:** an agent that cannot do its job says so with `[DEGRADED:...]` and names what is missing; it does not guess.
 
 ## 5. Tested
-All eleven are discovered by Claude Code. Live runs: planner (via `/eng-start`); architecture-reviewer (plan review for a HIGH risk ticket, and in `/eng-review`); code-reviewer and security-reviewer (via `/eng-review`, and on a branch with five planted defects, all found with evidence). Not yet run live: bug-analyzer, testing-agent, developer, requirement-analyst, documentation-agent, release-agent.
+Live runs: planner, developer (STORY mode) and knowledge-keeper in the CLI, VS Code and epic test runs; code-reviewer in all of them (before 2.3.0 alongside separate security and architecture reviewers, merged into it in 2.3.0 and not yet re-run in that form). Not yet run live: bug-analyzer, requirement-analyst, documentation-agent, release-agent.
 
 ## 6. Adding or changing an agent
 One file per agent; `name` equals the file name; set `model`, `tools`, `maxTurns`, `skills`; state input, output and limits; put long procedures in a skill. Run `node .claude/validation/check-framework.mjs`, then a headless test with a realistic task and one it should refuse. Update this page in the same pull request.

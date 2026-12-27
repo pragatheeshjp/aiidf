@@ -20,7 +20,7 @@
 
 ## 3. Definitions
 **Ready** (a story can enter a sprint): clear goal and acceptance criteria; open questions answered or listed; dependencies known; sized; risk level known; no production access needed.
-**Done:** every criterion met with evidence; tests written first for new behaviour and every bug, all green, coverage on changed lines at the level's target; review findings resolved; CI green; merged by a human; Jira updated; docs and ADRs current.
+**Done:** every criterion met with evidence; one proof per criterion (a unit test written first, or a manual check the team ran and reported), a failing test first for every bug, all green; review findings resolved; CI green; merged by a human; Jira updated; docs and ADRs current.
 
 ## 4. Claude Code in each sprint activity
 
@@ -45,7 +45,7 @@
 - New developers read the handbook, run the smoke test, and pair on their first ticket.
 
 ## 6. Metrics to look at in the retrospective
-Lead time per ticket; PR size and review time; escaped defects; share of findings caught by AI review, human review and CI; rework after review; coverage on changed lines; plan revocations. Speed is never read without the quality numbers beside it, and the numbers are for improving the process, not ranking people.
+Lead time per ticket; PR size and review time; escaped defects; share of findings caught by AI review, human review and CI; rework after review; manual checks failed by the team; plan revocations. Speed is never read without the quality numbers beside it, and the numbers are for improving the process, not ranking people.
 
 **AI cost and effort, from the transcripts:** `/eng-pr` prints the ticket's usage line (`node .claude/scripts/session-metrics.mjs ticket <KEY>`), and the SessionEnd hook saves every session's report to `artifacts/metrics/sessions.jsonl`, so the figures survive after Claude Code deletes old transcripts (about 30 days by default). Each developer notes cost at API prices, peak context and review rounds next to the ticket; `session-metrics.mjs summary` gives the totals per ticket and per month. Figures always come from the transcripts, never from the model's own estimate. In the retrospective look at the average per STANDARD and HIGH ticket and at repeated review findings; a rising cost usually means sessions spanning several tickets, a repeated finding means a missing rule (`/eng-learn`).
 
@@ -54,5 +54,5 @@ Lead time per ticket; PR size and review time; escaped defects; share of finding
 |---|---|---|---|
 | **1. Pilot** | 1 sprint, 2 developers | Workspace cloned, first project registered under `repos/`; Jira and GitHub connected; one real story through the full flow (the proof of concept); branch protection and CI on | A story merged through the flow; friction list |
 | **2. Whole team** | Next sprint | Everyone set up (handbook §1); pairing on first tickets; reviewer agents on every PR; quick path in use | Each developer has shipped a ticket through the flow |
-| **3. Tune** | Sprints 3 to 4 | Adjust rules, risk triggers and quick-path limits from the retrospectives; add coverage tooling and E2E where missing; baseline the metrics | Framework changes are small and infrequent |
+| **3. Tune** | Sprints 3 to 4 | Adjust rules, risk triggers and quick-path limits from the retrospectives; review which manual checks recur and are worth automating later; baseline the metrics | Framework changes are small and infrequent |
 | **4. Later, if the team grows or people work outside the workspace** | When needed | Package commands, agents and skills as a private plugin; managed settings and telemetry (`docs/integrations.md` §5 and §8) | Projects need the framework without the workspace |

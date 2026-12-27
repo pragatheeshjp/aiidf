@@ -174,6 +174,37 @@ st("start approved story", ["story-start", "STORY-3", "--sha", "def5678"], 0);
 st("replan story", ["story-replan", "STORY-3"], 0);
 edit("repos/shop/src/e.ts", 2, "(epic, story plan changed) ");
 
+// ---- split parts and manual checks ----
+st("add split part", ["add-story", "STORY-2.1", "--risk", "STANDARD", "--title", "Export part 1"], 0);
+st("bad part key", ["add-story", "STORY-2.x", "--risk", "STANDARD"], 2);
+st("manual check bad kind", ["manual-add", "STORY-1", "--kind", "unit", "--ac", "AC1", "--title", "login journey"], 2);
+st("manual check add", ["manual-add", "STORY-1", "--kind", "e2e", "--ac", "AC1", "--title", "login journey works"], 0);
+expect("manual check is pending", epic().manualChecks[0].status, "pending");
+st("manual result without who ran it", ["manual-result", "STORY-1-M1", "--pass"], 2);
+st("manual fail without a note", ["manual-result", "STORY-1-M1", "--fail", "--by", "Priya"], 2);
+st("manual fail", ["manual-result", "STORY-1-M1", "--fail", "--by", "Priya", "--note", "redirect goes to /home"], 0);
+expect("failed manual check reopens its story", story("STORY-1").status, "reopened");
+writeFileSync(join(T, "artifacts", "EPIC-1", "jira-draft.md"), "draft\n");
+st("close with a manual check open", ["close"], 2);
+st("manual pass", ["manual-result", "STORY-1-M1", "--pass", "--by", "Priya"], 0);
+
+// ---- Jira: read, comment and transition only, on every Atlassian server name ----
+const jira = (tool, extra, want, label) => expect(`jira ${label}`, hook("jira-guard.mjs", { tool_name: tool, cwd: T, tool_input: extra }), want);
+jira("mcp__atlassian__createJiraIssue", {}, 2, "create");
+jira("mcp__atlassian-mcp-v2__editJiraIssue", {}, 2, "edit (v2 server)");
+jira("mcp__claude_ai_Atlassian__createIssueLink", {}, 2, "link (claude.ai connector)");
+jira("mcp__claude_ai_Atlassian__executeWrite", { name: "createJiraIssue" }, 2, "create through executeWrite");
+jira("mcp__atlassian__executeDestructive", { name: "deleteJiraIssue" }, 2, "delete");
+jira("mcp__atlassian-mcp-v2__getJiraIssue", {}, 0, "read");
+jira("mcp__claude_ai_Atlassian__executeRead", { name: "searchJiraIssuesUsingJql" }, 0, "read through executeRead");
+jira("mcp__claude_ai_Atlassian__addCommentToJiraIssue", {}, 0, "comment with a draft");
+jira("mcp__atlassian__executeWrite", { name: "transitionJiraIssue" }, 0, "transition with a draft");
+jira("mcp__github__create_issue", {}, 0, "non-Atlassian tool untouched");
+rmSync(join(T, "artifacts", "EPIC-1", "jira-draft.md"));
+jira("mcp__atlassian-mcp-v2__addCommentToJiraIssue", {}, 2, "comment without a draft");
+writeFileSync(join(T, "artifacts", "EPIC-1", "jira-draft.md"), "draft\n");
+st("close once manual checks passed", ["close"], 0);
+
 // ---- product knowledge: only the knowledge-keeper agent opens it ----
 const kbFile = join(T, "product-knowledge", "shop", "knowledge.md");
 const kb = (tool, extra, want, label) => expect(`knowledge ${label}`, hook("protect-files.mjs", { tool_name: tool, cwd: T, ...extra }), want);

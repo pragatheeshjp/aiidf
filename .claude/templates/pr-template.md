@@ -8,11 +8,17 @@
 | Check | Command | Result |
 |---|---|---|
 | Lint / typecheck / build | `{{}}` | {{real result}} |
-| Unit tests | `{{}}` | {{passed/failed, coverage on changed lines}} |
-| Integration / e2e | `{{}}` | {{or "not required for this risk level"}} |
+| Unit suite | `{{}}` | {{passed/failed counts}} |
+| CI | {{run}} | {{green / red}} |
+
+| AC | Proof (Unit: file › test, or Manual: check id) |
+|---|---|
+
+## Manual checks (pending from the team before this PR is marked ready)
+- [ ] {{id}} ({{integration / e2e}}): {{title}}. Steps: `artifacts/{{KEY}}/manual-checks.md`
 
 ## Risk and gates
-Risk level: {{LEVEL}} · Gates: {{each met / unmet / not yet run, e.g. CI, human review, security review}}
+Risk level: {{LEVEL}} · Gates: {{each met / unmet / not yet run: CI, AI review, human review, manual checks}}
 
 ## Data, contract and rollout
 {{Migrations, API changes, flags; or "none".}} Rollback: {{how}}
@@ -24,4 +30,4 @@ Risk level: {{LEVEL}} · Gates: {{each met / unmet / not yet run, e.g. CI, human
 1. {{where to look first and why}}
 
 ## Checklist
-- [ ] Acceptance criteria met  - [ ] Tests added/updated  - [ ] No secrets or debug code  - [ ] Docs updated
+- [ ] Every AC has its proof  - [ ] Manual checks run and ticked  - [ ] No existing test weakened  - [ ] No secrets or debug code  - [ ] Docs updated

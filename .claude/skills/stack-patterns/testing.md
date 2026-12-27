@@ -13,12 +13,12 @@ export const aProject = (over: Partial<Project> = {}): Project => ({
 ```
 Tests state only what matters to them (`aProject({ name: "" })`); fixed dates, no `Date.now()` in assertions.
 
-## API test (supertest) against the real app
+## Route test with faked dependencies (still a unit test)
 ```ts
 import request from "supertest";
 import { buildApp } from "../src/app";
 
-const app = buildApp(testDeps());          // fakes only at the boundary (e.g. external HTTP)
+const app = buildApp(testDeps());          // in-memory fakes for the repository and external HTTP: no database, no network
 
 it("rejects an invoice with a negative amount", async () => {
   const res = await request(app).post("/v1/invoices").set(authAs(USER_A)).send({ customerId: CUSTOMER_1, amountCents: -5 });
@@ -26,30 +26,22 @@ it("rejects an invoice with a negative amount", async () => {
   expect(res.body.error.code).toBe("VALIDATION");
 });
 ```
-Per route: success, validation 400, unauthenticated 401, other user's resource 403/404, missing 404, error shape.
-
-## RLS test: allowed and denied
-```ts
-const asUser = (jwt: string) => createClient<Database>(SUPABASE_URL, ANON_KEY, { global: { headers: { Authorization: `Bearer ${jwt}` } } });
-
-it("a user cannot read another user's projects", async () => {
-  const { data } = await asUser(JWT_USER_B).from("projects").select("id").eq("id", PROJECT_OF_A);
-  expect(data).toEqual([]);                                   // RLS hides the row
-});
-it("the owner can read their project", async () => {
-  const { data } = await asUser(JWT_USER_A).from("projects").select("id").eq("id", PROJECT_OF_A);
-  expect(data).toHaveLength(1);
-});
-```
-Runs against local Supabase (`supabase start`, `supabase db reset`); users and JWTs come from the seed or a test helper. Never a hosted project.
+Use it only when an AC states a status code, a validation rule or the error shape. One test per AC.
 
 ## Mocking
 - Outgoing HTTP: MSW (`msw/node`) in unit and API tests; never mock our own services or repositories in an API test.
 - Time: `vi.useFakeTimers()` and `vi.setSystemTime(...)`; randomness and ids injected.
 
-## Playwright E2E
-- Only critical journeys (sign-in, the main create/pay flow). Locate by role and label (`getByRole("button", { name: "Save" })`), no CSS selectors or waits by time.
-- Runs against the local stack with seeded users; in CI only with `RUN_E2E` and on `main` or PRs labelled `e2e`.
+## Manual checks (integration and end-to-end)
+An AC that needs a real database (RLS allowed and denied), a real external API or a browser journey is not automated: the team tests it by hand. Entry in `manual-checks.md`:
+```md
+### SMD-3-M1 · SMD-3 AC2 · integration
+User sees only their own projects.
+Preconditions: local stack (`supabase start`, `supabase db reset`), seeded users A and B.
+Steps: 1. Sign in as B. 2. Open /projects. 3. Request /projects/<id of A's project>.
+Expected: A's project is not listed; step 3 returns 404.
+Status: pending from the developer
+```
 
 ## Bug fixes
-Write the regression test first, run it, show it failing for the reason in the bug report, then fix. Name it after the bug (`keeps the discount when the cart is re-opened (PROJ-123)`).
+Write the regression unit test first, run it, show it failing for the reason in the bug report, then fix. Name it after the bug (`keeps the discount when the cart is re-opened (PROJ-123)`).

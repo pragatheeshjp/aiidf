@@ -22,6 +22,11 @@
 //   story-start <STORY> --sha <commit>    begin a story (edits allowed for it); story-review <STORY>  count a review round
 //   story-pass <STORY> --sha <commit>     review passed and committed; story-replan <STORY>  the story's plan changed
 //   (needs the developer's "approve" again before edits continue)
+// Split parts of a story use part keys under the original key: SMD-5.1, SMD-5.2 (never new Jira issues).
+// Manual checks (AC that need an integration or end-to-end test, run by the team, not written by Claude):
+//   manual-add <STORY|KEY> --kind integration|e2e --ac <AC id> --title "..."   record a pending check, prints its id
+//   manual-result <CHECK-ID> --pass|--fail --by "<who ran it>" [--note "..."]  record the result the developer reported;
+//   a failed check reopens its story. close refuses while checks are open, unless --manual-open "<reason>".
 //
 // Exit codes: 0 ok, 2 user error (bad input / precondition), 3 system error.
 import { readFileSync, writeFileSync, existsSync, mkdirSync, readdirSync, renameSync, appendFileSync, statSync, unlinkSync } from "node:fs";
@@ -38,7 +43,9 @@ const PROJECT_RE = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
 const ACTIVE = join(ARTIFACTS, ".active");
 const STAGES = cfg.stages;
 const LEVELS = Object.keys(gates.levels);
-const KEY_RE = /^([A-Z][A-Z0-9]{1,9}-\d{1,6}|MANUAL-\d{8}-\d{3})$/;
+// A split part keeps the original key plus a part number (PROJ-123.1); Jira keeps the one ticket.
+const KEY_RE = /^([A-Z][A-Z0-9]{1,9}-\d{1,6}(\.\d{1,2})?|MANUAL-\d{8}-\d{3})$/;
+const STORY_RE = KEY_RE;
 const AFTER_APPROVAL = new Set(["implementing", "reviewing", "pr-open"]);
 // Test files a bugfix may change before its reproduction is confirmed (kept in step with stage-guard.mjs).
 const TEST_FILE_RE = /(^|\/)(__tests__|tests?|e2e)\/|\.(test|spec)\.[cm]?[jt]sx?$/;
@@ -56,7 +63,7 @@ const checkProject = (project) => {
   if (!(existsSync(dir) && statSync(dir).isDirectory())) fail(`project folder repos/${project} does not exist (clone or create it, then register it with eng-project.mjs add ${project})`);
 };
 const checkKey = (key) => {
-  if (!KEY_RE.test(key ?? "")) fail(`invalid ticket key "${key}" (expected PROJ-123 or MANUAL-YYYYMMDD-001)`);
+  if (!KEY_RE.test(key ?? "")) fail(`invalid ticket key "${key}" (expected PROJ-123, a split part PROJ-123.1, or MANUAL-YYYYMMDD-001)`);
 };
 
 function load(key) {
@@ -221,7 +228,7 @@ switch (cmd) {
     const s = current();
     if (s.mode !== "epic") fail(`${s.key} is not an epic`);
     const [key] = args;
-    checkKey(key);
+    if (!STORY_RE.test(key ?? "")) fail(`invalid story key "${key}" (PROJ-123, a split part PROJ-123.1, or MANUAL-YYYYMMDD-001)`);
     const risk = flag(args, "--risk") ?? "STANDARD";
     if (!LEVELS.includes(risk)) fail(`unknown risk level "${risk}"`);
     s.stories ??= [];
@@ -268,12 +275,52 @@ switch (cmd) {
       if (s.currentStory !== t.key || t.status !== "reviewing") fail(`${t.key} must be reviewed (story-review) before it can pass`);
       if (!/^[0-9a-f]{7,40}$/.test(sha)) fail("story-pass needs --sha <the story's last commit>");
       Object.assign(t, { status: "passed", endSha: sha });
+      // A fixed story's failed manual checks must be run again by the team.
+      for (const c of s.manualChecks ?? []) if (c.story === t.key && c.status === "failed") Object.assign(c, { status: "pending", rerun: true });
       const left = s.stories.filter((x) => x.status !== "passed").length;
       Object.assign(s, { currentStory: null, stage: left ? "implementing" : "reviewing" });
     }
     save(s, cmd, from);
     const left = s.stories.filter((x) => x.status !== "passed").map((x) => x.key);
     console.log(`${t.key}: ${t.status}${cmd === "story-review" ? ` (round ${t.rounds})` : ""}; stories left: ${left.length ? left.join(", ") : "none (epic wrap-up next)"}`);
+    break;
+  }
+  case "manual-add": {
+    const s = current();
+    const owner = args[0];
+    const isStory = s.mode === "epic" && (s.stories ?? []).some((t) => t.key === owner);
+    if (!(isStory || owner === s.key)) fail(`${owner} is not ${s.key} or one of its stories`);
+    const kind = flag(args, "--kind");
+    if (!["integration", "e2e"].includes(kind)) fail('--kind must be "integration" or "e2e"');
+    const ac = (flag(args, "--ac") ?? "").trim();
+    const title = (flag(args, "--title") ?? "").trim();
+    if (!ac || title.length < 5) fail('manual-add needs --ac <AC id> and --title "<what is checked>"');
+    s.manualChecks ??= [];
+    const id = `${owner}-M${s.manualChecks.filter((c) => c.story === owner).length + 1}`;
+    s.manualChecks.push({ id, story: owner, ac, kind, title, status: "pending", addedAt: now() });
+    save(s, "manual-add", s.stage);
+    console.log(`${id}: manual ${kind} check for ${owner} ${ac} recorded as pending from the developer`);
+    break;
+  }
+  case "manual-result": {
+    const s = current();
+    const c = (s.manualChecks ?? []).find((x) => x.id === args[0]);
+    if (!c) fail(`${args[0]} is not a manual check of ${s.key}`);
+    const pass = args.includes("--pass"), failed = args.includes("--fail");
+    if (pass === failed) fail("pass exactly one of --pass or --fail");
+    const by = (flag(args, "--by") ?? "").trim();
+    if (by.length < 2) fail('--by "<who ran the check>" is required (the developer reports the result; never record one yourself)');
+    const note = (flag(args, "--note") ?? "").trim();
+    if (failed && note.length < 5) fail('a failed check needs --note "<what happened>"');
+    Object.assign(c, { status: pass ? "passed" : "failed", by, note: note || undefined, at: now() });
+    let reopened = "";
+    const t = (s.stories ?? []).find((x) => x.key === c.story);
+    if (failed && t && t.status === "passed") {
+      Object.assign(t, { status: "reopened" });
+      reopened = `; ${t.key} reopened: start it again with story-start to fix it`;
+    }
+    save(s, "manual-result", s.stage);
+    console.log(`${c.id}: ${c.status} (run by ${by})${reopened}`);
     break;
   }
   case "revoke-plan": {
@@ -298,6 +345,10 @@ switch (cmd) {
     const jira = args.includes("--jira-posted") ? "posted" : noJira ? `none: ${noJira}` : existsSync(join(dirOf(s.key), "jira-draft.md")) ? "draft" : null;
     if (!jira) fail(`${s.key}: Jira is not updated. Write artifacts/${s.key}/jira-draft.md (jira-update skill), or close with --jira-posted, or --no-jira "<reason>"`);
     if (noJira && noJira.length < 5) fail('--no-jira needs a reason');
+    const open = (s.manualChecks ?? []).filter((c) => c.status !== "passed");
+    const manualOpen = (flag(args, "--manual-open") ?? "").trim();
+    if (open.length && manualOpen.length < 5) fail(`${s.key}: manual checks not passed yet: ${open.map((c) => `${c.id} (${c.status})`).join(", ")}. Ask the developer for the results, or close with --manual-open "<reason>"`);
+    if (open.length) s.manualOpenReason = manualOpen;
     const from = s.stage;
     Object.assign(s, { stage: "closed", status: "closed", planApproved: false, jira });
     save(s, "close", from);
@@ -326,5 +377,5 @@ switch (cmd) {
     break;
   }
   default:
-    fail("usage: eng-state.mjs <init|quick|request-quick|add-story|story-start|story-review|story-pass|story-replan|promote|set-stage|set-risk|approve-plan|confirm-repro|revoke-plan|switch|close|status|list> ...");
+    fail("usage: eng-state.mjs <init|quick|request-quick|add-story|story-start|story-review|story-pass|story-replan|manual-add|manual-result|promote|set-stage|set-risk|approve-plan|confirm-repro|revoke-plan|switch|close|status|list> ...");
 }

@@ -17,4 +17,4 @@ paths:
 - Services are plain functions/classes that do not know about HTTP; dependencies are injected so tests can fake them.
 - Multi-step writes run in a transaction; operations that can be retried are idempotent.
 - Every external call has a timeout; bounded retries with backoff only for idempotent operations.
-- Integration tests (supertest) cover status codes, validation failures, 401/403/404/409 and the error shape.
+- An AC about status codes, validation or the error shape is proven by a route test with faked dependencies (supertest on the in-memory app, no database); one that needs the real database is a manual check.

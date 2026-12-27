@@ -1,6 +1,6 @@
 ---
 name: stack-patterns
-description: Code patterns for our stack: Next.js server actions and Supabase auth, Express layers, zod config and errors, Supabase migrations and RLS, Vitest/supertest/RLS/Playwright tests, Docker images. Use when writing or reviewing code in these areas and the project has no pattern yet.
+description: Code patterns for our stack: Next.js server actions and Supabase auth, Express layers, zod config and errors, Supabase migrations and RLS, Vitest unit tests and manual checks, Docker images. Use when writing or reviewing code in these areas and the project has no pattern yet.
 ---
 
 # stack-patterns
@@ -12,7 +12,7 @@ The rules (`.claude/rules/`) say what is required; these files show how. Read **
 | Next.js pages, server actions, Supabase in the web app | `nextjs.md` |
 | Express routes, validation, errors, logging, config | `express-api.md` |
 | Migrations, RLS policies, typed client, seed data | `supabase.md` |
-| Unit, API, RLS, E2E tests and test data | `testing.md` |
+| Unit tests, route tests with fakes, manual checks, test data | `testing.md` |
 | Dockerfile and Compose | `docker.md` |
 
 1. **The project wins.** If the project already has a pattern for this (look first in a neighbouring file), follow it; use these only to fill a gap. If you deviate from a pattern here, say why in the plan.

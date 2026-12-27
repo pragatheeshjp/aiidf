@@ -19,7 +19,7 @@ function logBlock(what, detail) {
   try {
     const root = process.env.CLAUDE_PROJECT_DIR || resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
     const key = readFileSync(join(root, "artifacts", ".active"), "utf8").trim();
-    if (!/^[A-Z][A-Z0-9]*-\d+(-\d+)?$/.test(key)) return;
+    if (!/^[A-Z][A-Z0-9]*-\d+(-\d+)?(\.\d+)?$/.test(key)) return;
     appendFileSync(join(root, "artifacts", key, "blocks.log"), JSON.stringify({ ts: new Date().toISOString(), hook: "protect-files", rule: what, detail: String(detail).slice(0, 200) }) + "\n");
   } catch {}
 }

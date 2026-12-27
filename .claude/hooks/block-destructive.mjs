@@ -20,7 +20,7 @@ function logBlock(what, detail) {
   try {
     const root = process.env.CLAUDE_PROJECT_DIR || resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
     const key = readFileSync(join(root, "artifacts", ".active"), "utf8").trim();
-    if (!/^[A-Z][A-Z0-9]*-\d+(-\d+)?$/.test(key)) return;
+    if (!/^[A-Z][A-Z0-9]*-\d+(-\d+)?(\.\d+)?$/.test(key)) return;
     appendFileSync(join(root, "artifacts", key, "blocks.log"), JSON.stringify({ ts: new Date().toISOString(), hook: "block-destructive", rule: what, detail: String(detail).slice(0, 200) }) + "\n");
   } catch {}
 }
@@ -65,7 +65,7 @@ for (const [re, what] of rules) {
 
 // One ticket per session, unless the developer decides otherwise: starting or switching to a different ticket in a
 // session that already worked on one is stopped once, so Claude asks; --same-session records the developer's choice.
-const start = command.match(/eng-state\.mjs["']?\s+(init|switch)\s+([A-Z][A-Z0-9]*-\d+(?:-\d+)?)/);
+const start = command.match(/eng-state\.mjs["']?\s+(init|switch)\s+([A-Z][A-Z0-9]*-\d+(?:-\d+)?(?:\.\d+)?)/);
 if (start && input.session_id) {
   const root = process.env.CLAUDE_PROJECT_DIR || resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
   const file = join(root, "artifacts", ".session-ticket.json");

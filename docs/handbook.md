@@ -41,7 +41,7 @@ The framework exists once and applies to every project. It only applies when Cla
 | Start | `/eng-start PROJ-123 shop` | Reads the Jira ticket, asks the open questions, writes `artifacts/PROJ-123/plan.md` (criteria, approach, changes, tests), sets the risk level | Answer questions; **approve the plan** |
 | Deliver an epic | `/eng-start PROJ-100 shop` (Jira type Epic, or `--epic` with manual text) | One epic plan for all stories (`epic-plan.md`), one batch of questions, one approval; then the stories one at a time on one `epic/` branch: a developer agent implements, reviewers review the story's diff until it passes (max 3 rounds), commit and push; then a cross-story review, knowledge update and **one PR for the epic** (a story PR only for a HIGH story the tech lead wants alone, a migration, more than 800 changed lines, or on request) | Answer the questions; **approve** the epic plan (any HIGH story: `approve by <tech lead>`); answer escalations; merge the epic PR |
 | Build | `/eng-implement` | Branch in the project, tests first, smallest change per slice, lint/typecheck/tests, commits with the key | Approve commits; steer |
-| Review | `/eng-review` | Code and security reviewer agents in parallel (plus architecture for HIGH risk); findings fixed in up to two rounds | Decide on findings |
+| Review | `/eng-review` | One code-reviewer agent (AC proof, code, security; HIGH adds its security checklist); findings fixed in up to two rounds | Decide on findings |
 | PR | `/eng-pr` | Proposes 0–3 lines for the project's `docs/knowledge.md`, writes the PR with real test evidence and gate status, pushes and opens it after you approve | Approve knowledge lines and title/body; **merge** after review and CI |
 | Small fix | `/eng-quick PROJ-124 shop` | No plan; at most 5 files; no schema, auth, money or CI changes; then review and PR as usual | **Grant quick mode** |
 | Where am I | `/eng-status` | Project, stage, risk, approvals, next step | |
@@ -68,12 +68,12 @@ Every ticket belongs to one project. The full step-by-step flow with its diagram
 |---|---|---|
 | Plan approved by | the developer | the tech lead (named) |
 | Human reviewers | 1 | 2 |
-| Coverage on changed lines (lines / branches) | 80% / 75% | 85% / 80% |
-| Break-it check (removing the core change fails a test) | good practice | required |
-| Integration tests | when the database or an HTTP contract is touched | required |
-| E2E | not required | when a user journey is touched |
-| Design document | no | yes, reviewed by the architecture-reviewer |
-| Security | reviewer agent | reviewer agent plus a human look |
+| Tests | one proof per AC: a unit test, or a manual check the team runs | same |
+| Design | no | a Design notes section in the plan, approved with it |
+| AI review | code-reviewer (with its Security section) | code-reviewer with the HIGH security checklist |
+| Security | AI review | AI review plus a human look |
+
+Both levels: lint, typecheck, the whole unit suite and build before each commit, and CI green. No coverage targets and no tests beyond the acceptance criteria. An AC that needs a real database, API or browser (integration or end-to-end) is a **manual check**: Claude writes the steps, records it, comments on the Jira ticket and tells the developer it is pending from them; the PR lists it as a checkbox.
 Quick mode is only for STANDARD changes. The approver's name is recorded, not verified.
 
 ## 6. Agents
@@ -82,18 +82,15 @@ Agents run in their own context and return a short summary; the detail goes to a
 | Agent | Role | Used by | Model | Writes |
 |---|---|---|---|---|
 | **planner** | Requirements, questions, risk checklist, plan | `/eng-start` | opus | `plan.md` |
-| **code-reviewer** | Diff review with evidence; for STANDARD one combined code and security review | `/eng-review` | opus | `review.md` |
-| **security-reviewer** | Security review with exploit reasoning | `/eng-review`, HIGH risk | opus | `security-review.md` |
+| **code-reviewer** | The one reviewer: AC proof, correctness, security (HIGH checklist for HIGH risk); EPIC mode at the wrap-up | `/eng-review`, epic story loop | opus | `review.md`, `epic-review.md` |
 | **bug-analyzer** | Reproduce, root cause, fix proposal | `/eng-start` (bugs) | opus | `bug-analysis.md` |
-| **testing-agent** | Test-first, verification, regression tests | on request / large slices | sonnet | tests, `test-evidence.md` |
-| architecture-reviewer | Design and architecture review | HIGH risk | opus | `design.md`, `architecture-review.md` |
 | developer | Implements a large independent slice | on request | sonnet | code |
 | requirement-analyst | Refines an unclear story before planning | backlog refinement | sonnet | `requirements.md` |
 | documentation-agent | Docs, OpenAPI, ADRs | on request | sonnet | docs |
 | release-agent | Release readiness and notes | before a release | sonnet | `readiness.md`, `release-notes.md` |
 | knowledge-keeper | Product knowledge base: build, update, answer | `/eng-ask`, `/eng-pr` | opus (build), sonnet (update, ask) | `product-knowledge/<project>/knowledge.md` |
 
-The first five are the daily flow; the others are used when needed ("use the release-agent on shop ..."). Inputs, outputs, permissions and the orchestration diagram: `docs/agents.md`. **Sequential:** plan → approval → implement → review → PR. **Parallel:** the reviewers.
+planner, code-reviewer, bug-analyzer and developer are the daily flow; the others are used when needed ("use the release-agent on shop ..."). Inputs, outputs, permissions and the orchestration diagram: `docs/agents.md`. **Sequential:** plan → approval → implement → review → PR. **Parallel:** the team's manual checks, beside the flow.
 
 ## 7. Skills and rules: how each kind of work is done
 Coding standards are **rules** that load by themselves when Claude touches a matching file in any project; procedures are **skills** Claude loads when the task calls for them.
@@ -105,7 +102,7 @@ Coding standards are **rules** that load by themselves when Claude touches a mat
 | API, backend development | rules `backend-api.md`, `errors-logging.md` (load on `repos/*/apps/api/**`) |
 | Frontend development | rule `frontend.md` (loads on `repos/*/apps/web/**`) |
 | Database development | rule `database.md` (loads on `repos/*/supabase/**`, `*.sql`) |
-| Unit and integration testing | skill `testing`, rule `testing.md` |
+| Unit tests and manual checks | skill `testing`, rule `testing.md` |
 | Code review | skill `team-code-review` (named to avoid Claude Code's bundled `code-review`) |
 | Bug fixing | skill `bug-fixing` |
 | Refactoring | rule `general-engineering.md` (behaviour-preserving, never mixed with a feature) |
@@ -132,7 +129,7 @@ Keep it this way: detail goes into path-scoped rules, skills, a project's `CLAUD
 - When Claude gets something wrong repeatedly, fix the rule, skill or template in a PR.
 - Model choice: the workspace default is Sonnet; planning, review and root-cause agents use Opus. Switch with `/model` when a task needs more.
 - Sprint fit, roles, metrics and the rollout roadmap: `docs/methodology.md`.
-- **Ready:** clear goal and criteria, questions answered or listed, risk level known. **Done:** criteria met with evidence, tests written first and green, coverage target met, review findings resolved, CI green, merged by a human, Jira updated, docs current.
+- **Ready:** clear goal and criteria, questions answered or listed, risk level known. **Done:** criteria met with evidence, one proof per criterion (unit test written first and green, or a manual check reported passed by the developer), review findings resolved, CI green, merged by a human, Jira updated, docs current.
 
 ## 9a. Personal instruction files (optional)
 Two files are yours alone; neither is committed and neither is needed to follow the workflow.
@@ -165,7 +162,7 @@ Everything is in `.claude/` and reviewed like code. Before committing a change r
 
 **Found and fixed while testing:** background reviewer agents wrote `cd <absolute path> && git ...` or `git -C "<absolute path>"`, which are refused; the agents and the git rule now say to use the relative form exactly.
 
-**Not yet verified:** the Jira and GitHub logins and real MCP tool names; `git push` and `gh pr create` from `/eng-pr`; the CI workflows in GitHub Actions; interactive (non-headless) runs; `/eng-project` and `/eng-quick` run live in this layout (their scripts are payload-tested); hooks on macOS/Linux; bug-analyzer, testing-agent, developer, requirement-analyst, documentation-agent and release-agent in a live run.
+**Not yet verified:** the Jira and GitHub logins and real MCP tool names; `git push` and `gh pr create` from `/eng-pr`; the CI workflows in GitHub Actions; interactive (non-headless) runs; `/eng-project` and `/eng-quick` run live in this layout (their scripts are payload-tested); hooks on macOS/Linux; bug-analyzer, requirement-analyst, documentation-agent and release-agent in a live run.
 
 ## 12. Where the brief's deliverables are
 | Deliverable in the brief | Where |
