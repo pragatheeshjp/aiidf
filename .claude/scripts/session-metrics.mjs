@@ -151,9 +151,17 @@ const toolCounts = {};
 const spawnTicket = new Map(); // toolUseId -> ticket
 let current = '(setup)';
 let userPrompts = 0, compactions = 0;
+// Compaction kinds: 'full' (context filled up), 'idle' (Claude Code compacted while the developer was away,
+// marked by a 'compacted_while_away' notice right after the boundary) and 'manual' (/compact).
+const compactionList = [];
 const ts = (l) => (l.timestamp ? Date.parse(l.timestamp) : NaN);
 for (const l of main) {
-  if (l.type === 'system' && /compact/i.test(l.subtype || '')) compactions++;
+  if (l.type === 'system' && l.subtype === 'compact_boundary') {
+    compactions++;
+    const trig = l.compactMetadata?.trigger;
+    compactionList.push({ at: l.timestamp, kind: trig === 'manual' ? 'manual' : 'full', preTokens: l.compactMetadata?.preTokens ?? null });
+  }
+  if (l.type === 'system' && l.tag === 'compacted_while_away' && compactionList.length) compactionList[compactionList.length - 1].kind = 'idle';
   if (l.type === 'user' && !l.isMeta && typeof l.message?.content === 'string' && !/^<(local-command|command-|bash-)/.test(l.message.content) && !/^## Context Usage/.test(l.message.content)) userPrompts++;
   if (l.type !== 'assistant') continue;
   for (const c of l.message?.content || []) {
@@ -213,6 +221,8 @@ const report = {
   // active time: sum of gaps between transcript entries shorter than 5 minutes
   activeMinutes: [...times].sort((a, b) => a - b).reduce((acc, t, i, s) => acc + (i && t - s[i - 1] < 300000 ? t - s[i - 1] : 0), 0) / 60000,
   userPrompts, compactions, toolCounts,
+  compactionsByKind: compactionList.reduce((a, c) => (a[c.kind]++, a), { full: 0, idle: 0, manual: 0 }),
+  compactionList,
   mainContext: { peak: peakCtx, last: lastCtx },
   main: mainU, subagentTotal: agents.reduce((a, s) => { for (const k of Object.keys(a)) a[k] += s[k]; return a; }, emptyUsage()),
   total: all, perModel, perTicket, agents,
@@ -228,7 +238,9 @@ const head = '| | API calls | Input | Cache write | Cache read | Output | Cost |
 console.log(`# Session ${report.session}\n`);
 console.log(`- Time: ${report.start} → ${report.end} (${report.wallMinutes.toFixed(0)} min)`);
 console.log(`- Active: about ${report.activeMinutes.toFixed(0)} min (gaps over 5 min left out)`);
-console.log(`- User messages: ${userPrompts} · compactions: ${compactions} · subagents: ${agents.length}`);
+console.log(`- User messages: ${userPrompts} · subagents: ${agents.length}`);
+console.log(`- Compactions: ${compactions} (context full ${report.compactionsByKind.full}, idle ${report.compactionsByKind.idle}, manual ${report.compactionsByKind.manual})` +
+  (compactionList.length ? ' — ' + compactionList.map((c) => `${c.kind} at ${c.preTokens == null ? '?' : n(c.preTokens)} tokens`).join(', ') : ''));
 console.log(`- Main context: peak ${n(peakCtx)} tokens, latest ${n(lastCtx)} tokens`);
 console.log(`- Cache hit rate (all): ${(100 * all.cacheRead / (all.cacheRead + all.input + all.write5m + all.write1h)).toFixed(1)}%\n`);
 console.log('## Totals\n' + head);
