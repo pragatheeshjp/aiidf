@@ -9,12 +9,20 @@ Next.js (App Router) + React + TypeScript (strict) in `apps/web`; Node.js + Expr
 <!-- Change this section if the project differs, and adjust the rule globs in the workspace .claude/rules/ if its folders are not apps/, packages/, supabase/ or src/. -->
 
 ## Commands
-<!-- Exact and copy-pasteable; run from this project's folder (from the workspace: cd repos/<this-project> && ...). -->
-- Install: `pnpm install` (Node version in `.nvmrc`; pnpm via `corepack enable`)
-- Start local stack: `docker compose up -d` and `supabase start`
-- Web dev: `<pnpm --filter web dev>`  ·  API dev: `<pnpm --filter api dev>`
-- Test (all): `pnpm test`  ·  Test (one file): `pnpm exec vitest run path/to/file`  ·  Coverage: `pnpm test:coverage`
-- Lint / format / typecheck / build: `pnpm lint` / `pnpm format` / `pnpm typecheck` / `pnpm build`
+Run from this project's folder (from the workspace: `cd repos/<this-project> && ...`). **Package manager:** the committed lockfile decides: `pnpm-lock.yaml` → pnpm, `package-lock.json` → npm. Never commit both. Delete the column you do not use.
+
+**Node:** the version in `.nvmrc` (kit default 24, the current LTS). If a ticket names another version, change `.nvmrc`, `engines.node` in `package.json` and this line together.
+
+**Setup, once per clone:** install (below), then `docker compose up -d` and `supabase start` when the project has `supabase/config.toml`. The module `CLAUDE.md` files assume this is done.
+
+| Task | pnpm | npm |
+|---|---|---|
+| Install | `pnpm install` (pnpm via `corepack enable`) | `npm install` |
+| Root script (test, lint, format, typecheck, build, test:coverage) | `pnpm <script>` | `npm run <script>` |
+| Script in one app | `pnpm --filter ./apps/web <script>` | `npm run <script> --workspace apps/web` |
+| One test file | `pnpm exec vitest run <path>` | `npx vitest run <path>` |
+| Web dev · API dev | `pnpm --filter ./apps/web dev` · `pnpm --filter ./apps/api dev` | `npm run dev --workspace apps/web` · `npm run dev --workspace apps/api` |
+
 - New DB migration: `supabase migration new <name>`  ·  Reset local DB: `supabase db reset`
 
 **Script contract** (CI calls these names; keep them in the root `package.json`): `format`, `format:check`, `lint`, `typecheck`, `test`, `test:coverage`, `build`. Optional, local only and not called by CI: `test:integration`, added by the first acceptance criterion that needs the real database (setup and helpers in `tests/integration/README.md`; reuse it, never build a second one). End-to-end criteria are manual checks the team runs.

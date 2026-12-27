@@ -22,8 +22,7 @@ Configure as a repository **ruleset** (Settings > Rules) or classic branch prote
   - [ ] Require approval of the most recent push (the author cannot self-approve)
   - [ ] Require conversation resolution
 - [ ] Require status checks to pass, branch up to date before merging. Required checks (names as shown after the first run; confirm them in the settings picker):
-  - `verify (format, lint, typecheck, test, build)`
-  - `dependency audit`
+  - `CI result` (fails when any CI job failed or was cancelled, or when verify or the dependency audit was skipped in a repository that has a `package.json`: a skipped job never counts as passing)
   - `secret scan`
   - `dependency review` once `RUN_DEPENDENCY_REVIEW` is enabled
   - `analyze (javascript-typescript)` (CodeQL) once `RUN_CODEQL` is enabled

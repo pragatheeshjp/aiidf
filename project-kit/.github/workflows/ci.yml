@@ -1,5 +1,7 @@
-# Standard CI for our pnpm monorepos (apps/web, apps/api, packages/, supabase/).
-# Required checks for branch protection: verify, dependency audit, secret scan.
+# Standard CI for our monorepos (apps/web, apps/api, packages/, supabase/), with pnpm or npm: the committed
+# lockfile decides (pnpm-lock.yaml or package-lock.json).
+# Required check for branch protection: "CI result". It fails when any job failed or was cancelled, and when
+# verify or the dependency audit was skipped in a repository that has a package.json (a skip is not a pass).
 # Opt-in job (repository Settings > Variables): RUN_DEPENDENCY_REVIEW = true.
 # Script contract in package.json: format:check, lint, typecheck, test:coverage, build. Node version from .nvmrc.
 # Integration and end-to-end tests are not run in CI. Integration tests (only for an AC that needs the real
@@ -27,14 +29,32 @@ jobs:
     timeout-minutes: 5
     outputs:
       ready: ${{ steps.check.outputs.ready }}
+      pm: ${{ steps.check.outputs.pm }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - id: check
         run: |
-          if [ -f package.json ] && [ -f pnpm-lock.yaml ]; then echo "ready=true" >> "$GITHUB_OUTPUT"
-          else echo "ready=false" >> "$GITHUB_OUTPUT"; echo "No package.json + pnpm-lock.yaml yet: build jobs are skipped."; fi
+          set -euo pipefail
+          if [ ! -f package.json ]; then
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            echo "pm=none" >> "$GITHUB_OUTPUT"
+            echo "No package.json yet (new repository): verify and audit are skipped."
+            exit 0
+          fi
+          if [ -f pnpm-lock.yaml ] && [ -f package-lock.json ]; then
+            echo "::error::Both pnpm-lock.yaml and package-lock.json are committed: keep the one for the package manager you use."
+            exit 1
+          elif [ -f pnpm-lock.yaml ]; then pm=pnpm
+          elif [ -f package-lock.json ]; then pm=npm
+          else
+            echo "::error::package.json has no committed lockfile: run pnpm install (or npm install) and commit the lockfile."
+            exit 1
+          fi
+          echo "ready=true" >> "$GITHUB_OUTPUT"
+          echo "pm=$pm" >> "$GITHUB_OUTPUT"
+          echo "Package manager: $pm"
 
   verify:
     name: verify (format, lint, typecheck, test, build)
@@ -42,21 +62,25 @@ jobs:
     if: needs.detect.outputs.ready == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    env:
+      PM: ${{ needs.detect.outputs.pm }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - if: env.PM == 'pnpm'
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm format:check
-      - run: pnpm lint
-      - run: pnpm typecheck
-      - run: pnpm test:coverage
-      - run: pnpm build
+          cache: ${{ env.PM }}
+      - name: Install
+        run: if [ "$PM" = pnpm ]; then pnpm install --frozen-lockfile; else npm ci; fi
+      - run: $PM run format:check
+      - run: $PM run lint
+      - run: $PM run typecheck
+      - run: $PM run test:coverage
+      - run: $PM run build
 
   audit:
     name: dependency audit
@@ -64,17 +88,22 @@ jobs:
     if: needs.detect.outputs.ready == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    env:
+      PM: ${{ needs.detect.outputs.pm }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - if: env.PM == 'pnpm'
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile --ignore-scripts
-      - run: pnpm audit --audit-level high
+          cache: ${{ env.PM }}
+      - name: Install (no install scripts)
+        run: if [ "$PM" = pnpm ]; then pnpm install --frozen-lockfile --ignore-scripts; else npm ci --ignore-scripts; fi
+      - name: Audit (high and critical fail)
+        run: if [ "$PM" = pnpm ]; then pnpm audit --audit-level high; else npm audit --audit-level=high; fi
 
   # Runs even without package.json: secrets can be committed in any repository.
   secret-scan:
@@ -137,3 +166,30 @@ jobs:
       - uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
         with:
           fail-on-severity: high
+
+  # The one required check: a skipped or cancelled job never counts as passing here.
+  ci-result:
+    name: CI result
+    needs: [detect, verify, audit, secret-scan]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      DETECT: ${{ needs.detect.result }}
+      READY: ${{ needs.detect.outputs.ready }}
+      VERIFY: ${{ needs.verify.result }}
+      AUDIT: ${{ needs.audit.result }}
+      SECRETS: ${{ needs.secret-scan.result }}
+    steps:
+      - name: Every required job passed
+        run: |
+          set -euo pipefail
+          echo "detect=$DETECT ready=$READY verify=$VERIFY audit=$AUDIT secret-scan=$SECRETS"
+          [ "$DETECT" = success ] || { echo "::error::detect project did not pass"; exit 1; }
+          [ "$SECRETS" = success ] || { echo "::error::secret scan did not pass"; exit 1; }
+          if [ "$READY" = true ]; then
+            [ "$VERIFY" = success ] || { echo "::error::verify did not pass ($VERIFY)"; exit 1; }
+            [ "$AUDIT" = success ] || { echo "::error::dependency audit did not pass ($AUDIT)"; exit 1; }
+          else
+            echo "No package.json yet: verify and audit were skipped on purpose."
+          fi

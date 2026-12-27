@@ -50,7 +50,7 @@ Double-braced boxes are human decisions.
 - **Before coding:** the stage gate blocks edits under `repos/<project>/` until the plan is approved, and never lets a ticket touch another project. `docs/`, the root `README.md` and every `CLAUDE.md` (any folder) are exempt; every gate block is written to `blocks.log`.
 - **While coding:** secret and destructive-command hooks; standards loaded per file; dependencies only if the plan names them.
 - **Before the PR:** real verification output is required; open BLOCKER findings stop `/eng-pr`.
-- **In GitHub:** each project carries the kit's CI workflows; required checks and human review through branch protection (`docs/branch-protection.md`).
+- **In GitHub:** each project carries the kit's CI workflows; the required check `CI result` and human review through branch protection (`docs/branch-protection.md`). The kit is copied once; `eng-project.mjs diff <name>` shows where a project lags behind it.
 - **Throughout:** every ticket transition is logged in `artifacts/<KEY>/audit.log`.
 
 ## 4. Variations

@@ -31,7 +31,7 @@ if (process.platform === "win32") {
 }
 
 const pnpm = run("pnpm", ["--version"]);
-pnpm.ok ? add("OK", "pnpm", pnpm.out.split("\n").pop()) : add("WARN", "pnpm", "not found", "Run `corepack enable` (ships with Node), then `pnpm --version`.");
+pnpm.ok ? add("OK", "pnpm", pnpm.out.split("\n").pop()) : add("WARN", "pnpm", "not found", "Needed for pnpm projects: run `corepack enable` (ships with Node), then `pnpm --version`. npm projects use npm.");
 
 const gh = run("gh", ["--version"]);
 if (!gh.ok) add("WARN", "GitHub CLI", "not found", "Install gh; /eng-pr uses it to open pull requests.");
@@ -88,9 +88,15 @@ for (const p of projects) {
   const notes = [];
   if (!existsSync(join(dir, ".git"))) notes.push("not a git repository");
   if (!existsSync(join(dir, "CLAUDE.md"))) notes.push("no CLAUDE.md");
-  if (existsSync(join(dir, "package.json")) && !existsSync(join(dir, "node_modules"))) notes.push("dependencies not installed");
+  const pm = existsSync(join(dir, "pnpm-lock.yaml")) ? "pnpm" : existsSync(join(dir, "package-lock.json")) ? "npm" : "pnpm";
+  if (existsSync(join(dir, "package.json")) && !existsSync(join(dir, "node_modules"))) notes.push(`dependencies not installed (${pm} install)`);
+  if (existsSync(join(dir, "pnpm-lock.yaml")) && existsSync(join(dir, "package-lock.json"))) notes.push("both pnpm-lock.yaml and package-lock.json: keep one");
+  const want = existsSync(join(dir, ".nvmrc")) ? readFileSync(join(dir, ".nvmrc"), "utf8").trim().replace(/^v/, "") : "";
+  if (/^\d+/.test(want) && Number(want.split(".")[0]) !== major) notes.push(`wants Node ${want} (.nvmrc), this machine runs ${process.versions.node}: local results may differ from CI`);
+  const kit = run("node", [join(ROOT, ".claude", "hooks", "eng-project.mjs"), "diff", p, "--summary"]);
+  if (kit.ok && !/^kit: 0 missing, 0 kit-owned/.test(kit.out)) notes.push(`${kit.out} (details: node .claude/hooks/eng-project.mjs diff ${p})`);
   if (existsSync(join(dir, ".husky")) && !run("git", ["-C", dir, "config", "core.hooksPath"]).out.includes(".husky")) notes.push("git hooks not installed (pnpm install runs husky)");
-  notes.length ? add("WARN", `Project ${p}`, notes.join("; "), `cd repos/${p} && pnpm install; register with /eng-project ${p} if needed.`) : add("OK", `Project ${p}`, "ready");
+  notes.length ? add("WARN", `Project ${p}`, notes.join("; "), `See each note; register with /eng-project ${p} if needed.`) : add("OK", `Project ${p}`, "ready");
 }
 
 // ---- report ----

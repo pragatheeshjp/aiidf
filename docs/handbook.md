@@ -32,7 +32,7 @@ The framework exists once and applies to every project. It only applies when Cla
 7. Smoke test: ask Claude to read a `.env` file and to run `rm -rf dist`. Both must be blocked.
 8. Optional: personal instruction files (§9a).
 
-**Adding a project:** `/eng-project <name> [git-url]` clones or creates `repos/<name>`, copies the missing `project-kit/` files into it (CLAUDE.md templates, standard CI, PR template, CODEOWNERS, `docs/knowledge.md`) and allows read-only git for that repository in your own `settings.local.json`. Every developer runs it for the projects they clone. For a new product one person also fills the placeholders in `repos/<name>/CLAUDE.md`, commits the kit files in the project repository, and asks a GitHub admin to run the new-repository checklist (`docs/branch-protection.md`).
+**Adding a project:** `/eng-project <name> [git-url]` clones or creates `repos/<name>`, copies the missing `project-kit/` files into it (CLAUDE.md templates, standard CI for pnpm or npm, PR template, CODEOWNERS, `docs/knowledge.md`; never overwrites, never syncs later) and allows read-only git for that repository in your own `settings.local.json`. Every developer runs it for the projects they clone. For a new product one person also fills the placeholders in `repos/<name>/CLAUDE.md`, commits the kit files in the project repository, and asks a GitHub admin to run the new-repository checklist (`docs/branch-protection.md`).
 
 ## 3. The daily flow
 
@@ -147,7 +147,7 @@ Rules for both:
 - `/memory` shows which of these files are loaded.
 
 ## 10. Changing the framework
-Everything is in `.claude/` and reviewed like code. Before committing a change run `node .claude/validation/check-framework.mjs` (JSON, frontmatter, size budgets, hook wiring, references, the project kit; `--inventory` prints the counts). Any hook or state-machine change needs `node .claude/validation/test-hooks.mjs` (about 70 allowed and blocked cases, run in a temporary copy) to pass, with new cases for the change. Test behaviour in a scratch copy that is trusted and not under a Claude session-scratchpad path. Do not state Claude Code behaviour without checking the docs. Changes to `project-kit/` reach existing projects only when someone copies them over.
+Everything is in `.claude/` and reviewed like code. Before committing a change run `node .claude/validation/check-framework.mjs` (JSON, frontmatter, size budgets, hook wiring, references, the project kit; `--inventory` prints the counts). Any hook or state-machine change needs `node .claude/validation/test-hooks.mjs` (about 70 allowed and blocked cases, run in a temporary copy) to pass, with new cases for the change. Test behaviour in a scratch copy that is trusted and not under a Claude session-scratchpad path. Do not state Claude Code behaviour without checking the docs. Changes to `project-kit/` reach existing projects only through a ticket: `node .claude/hooks/eng-project.mjs diff <name>` (and `/eng-doctor`) lists what differs, read-only.
 
 ## 11. Tested, and not yet
 **Tested live** (headless, workspace with a sample Express + TypeScript + Vitest project registered as `repos/shop`):

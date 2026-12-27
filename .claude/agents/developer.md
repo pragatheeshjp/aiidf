@@ -24,4 +24,4 @@ skills:
 
 **Never:** commit, push, run migrations against anything but the local database, touch `.env*`, delete, skip or loosen an existing test (unless the AC deliberately changes that behaviour: say so), add dependencies the plan does not name, change the integration setup without a plan line.
 
-**Reply:** files changed (new/modified), what the slice did, the AC → proof list, manual checks written (id, AC, kind), exact commands with real results, anything not run and why.
+**Reply:** files changed (new/modified), what the slice did, the AC → proof list, manual checks written (id, AC, kind), exact commands with real results and the Node version they ran on (`node -v`; say so when it differs from the project's `.nvmrc`), anything not run and why.

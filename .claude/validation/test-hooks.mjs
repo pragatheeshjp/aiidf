@@ -244,6 +244,21 @@ kb("Read", { tool_input: { file_path: join(T, "product-knowledge", "README.md") 
 expect("knowledge cat by main session", hook("block-destructive.mjs", { tool_input: { command: "cat product-knowledge/shop/knowledge.md" } }), 2);
 expect("knowledge git diff by knowledge-keeper", hook("block-destructive.mjs", { agent_type: "knowledge-keeper", tool_input: { command: "git diff --stat product-knowledge/shop" } }), 0);
 
+// ---- kit drift: eng-project diff compares a project with the current kit and changes nothing ----
+const kitFile = (p, c) => { mkdirSync(dirname(join(T, p)), { recursive: true }); writeFileSync(join(T, p), c); };
+kitFile("project-kit/.github/workflows/ci.yml", "name: CI v2\n");
+kitFile("project-kit/CLAUDE.md", "# <Project Name>\n");
+kitFile("project-kit/.gitattributes", "* text=auto eol=lf\n");
+kitFile("repos/billing/.github/workflows/ci.yml", "name: CI v1\n");
+kitFile("repos/billing/CLAUDE.md", "# Billing\n");
+kitFile("repos/billing/.gitattributes", "* text=auto eol=lf\r\n");
+const kitRun = spawnSync("node", [join(T, ".claude", "hooks", "eng-project.mjs"), "diff", "billing", "--summary"], { encoding: "utf8" });
+expect("kit diff summary", kitRun.stdout.trim(), "kit: 0 missing, 1 kit-owned differ, 1 project-owned differ, 1 same");
+expect("kit diff changes nothing", readFileSync(join(T, "repos", "billing", ".github", "workflows", "ci.yml"), "utf8"), "name: CI v1\n");
+rmSync(join(T, "repos", "billing", ".gitattributes"));
+expect("kit diff finds a missing file", /1 missing/.test(spawnSync("node", [join(T, ".claude", "hooks", "eng-project.mjs"), "diff", "billing", "--summary"], { encoding: "utf8" }).stdout), true);
+expect("kit diff refuses an unknown project", spawnSync("node", [join(T, ".claude", "hooks", "eng-project.mjs"), "diff", "nope"], { encoding: "utf8" }).status, 2);
+
 rmSync(T, { recursive: true, force: true });
 for (const f of failures) console.log(`FAIL ${f}`);
 console.log(`${pass} passed, ${failures.length} failed`);
