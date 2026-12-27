@@ -11,11 +11,13 @@
 | Unit suite | | |
 | CI | | |
 
-| Acceptance criterion | Proof (unit test file › name, or manual check id) |
+| Acceptance criterion | Proof (unit or integration test file › name, or manual check id) |
 |---|---|
 
-## Manual checks (integration / end-to-end, run by the team before this PR is marked ready)
-- [ ] <!-- id (integration / e2e): what is checked; steps -->
+Integration tests (local, `pnpm test:integration`): <!-- passed/failed counts, or "none" -->
+
+## Manual checks (end-to-end, run by the team before this PR is marked ready)
+- [ ] <!-- id (e2e, or integration not run locally): what is checked; steps -->
 
 ## Risk and gates
 Risk level: STANDARD / HIGH

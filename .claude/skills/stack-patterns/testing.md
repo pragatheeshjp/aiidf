@@ -32,14 +32,36 @@ Use it only when an AC states a status code, a validation rule or the error shap
 - Outgoing HTTP: MSW (`msw/node`) in unit and API tests; never mock our own services or repositories in an API test.
 - Time: `vi.useFakeTimers()` and `vi.setSystemTime(...)`; randomness and ids injected.
 
-## Manual checks (integration and end-to-end)
-An AC that needs a real database (RLS allowed and denied), a real external API or a browser journey is not automated: the team tests it by hand. Entry in `manual-checks.md`:
+## Integration test setup (one per project; build only if `tests/integration/README.md` is missing)
+Only for an AC that needs the real database. The first such AC builds this, as an approved plan step; later ones reuse it.
+- `tests/integration/` at the repo root: `vitest.config.ts` (environment `node`, `include: ["tests/integration/**/*.int.test.ts"]`, `fileParallelism: false`), `setup.ts`, `README.md`. The unit config excludes `tests/integration/**`.
+- Root script `test:integration` = `vitest run --config tests/integration/vitest.config.ts`. It needs `supabase start` (Docker) and reads the local URL and keys from `supabase status -o env`, never from `.env` files.
+```ts
+// tests/integration/setup.ts: the only helpers integration tests use
+export const admin = createClient(LOCAL_URL, LOCAL_SERVICE_KEY);              // seeding only
+export async function resetData() { for (const t of APP_TABLES_CHILD_FIRST) await admin.from(t).delete().not("id", "is", null); } // local data only
+export async function signedInAs(user: TestUser) { /* sign in with the anon key, return a client with that session */ }
+```
+```ts
+// tests/integration/projects-rls.int.test.ts
+beforeEach(resetData);
+it("user B cannot read user A's project (SMD-3 AC2)", async () => {
+  const p = await seedProject({ ownerId: USER_A.id });
+  const asB = await signedInAs(USER_B);
+  const { data } = await asB.from("projects").select().eq("id", p.id);
+  expect(data).toEqual([]);
+});
+```
+README: how to start (`supabase start`), reset, the helpers, the run command, this example, and the ticket that built it.
+
+## Manual checks (end-to-end)
+An AC that needs a browser journey is not automated: the team tests it by hand. Entry in `manual-checks.md`:
 ```md
-### SMD-3-M1 · SMD-3 AC2 · integration
-User sees only their own projects.
-Preconditions: local stack (`supabase start`, `supabase db reset`), seeded users A and B.
-Steps: 1. Sign in as B. 2. Open /projects. 3. Request /projects/<id of A's project>.
-Expected: A's project is not listed; step 3 returns 404.
+### SMD-4-M1 · SMD-4 AC3 · e2e
+A new user can sign up and lands on an empty project list.
+Preconditions: local stack running (`pnpm dev`), no user with the test email.
+Steps: 1. Open /signup. 2. Sign up with a new email. 3. Confirm through the local mail page.
+Expected: the user lands on /projects with "No projects yet".
 Status: pending from the developer
 ```
 

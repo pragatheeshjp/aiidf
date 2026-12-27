@@ -5,8 +5,9 @@
   "directories": { "artifacts": "artifacts", "repos": "repos", "kit": "project-kit" },
   "stages": ["started", "planned", "plan-approved", "implementing", "reviewing", "pr-open", "closed", "quick"],
   "gate": {
-    "description": "Edit tools may change files under repos/<project>/ only for the active ticket's project, after its plan is approved (or in quick mode, within the quick limits). Paths listed in exempt (relative to the project) are always editable.",
+    "description": "Edit tools may change files under repos/<project>/ only for the active ticket's project, after its plan is approved (or in quick mode, within the quick limits). Paths listed in exempt (relative to the project) are always editable; file names in exemptAnyFolder are editable in every folder (module CLAUDE.md files). In an epic, edits are also allowed at wrap-up, once every story has passed. Every block is written to blocks.log.",
     "exempt": ["docs/", "README.md", "CLAUDE.md"],
+    "exemptAnyFolder": ["CLAUDE.md"],
     "tools": ["Edit", "Write", "MultiEdit", "NotebookEdit"]
   },
   "quick": {

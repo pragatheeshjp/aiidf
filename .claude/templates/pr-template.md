@@ -9,13 +9,14 @@
 |---|---|---|
 | Lint / typecheck / build | `{{}}` | {{real result}} |
 | Unit suite | `{{}}` | {{passed/failed counts}} |
+| Integration (local, if any) | `pnpm test:integration` | {{passed/failed counts, or "none"}} |
 | CI | {{run}} | {{green / red}} |
 
-| AC | Proof (Unit: file › test, or Manual: check id) |
+| AC | Proof (Unit or Integration: file › test, or Manual: check id) |
 |---|---|
 
 ## Manual checks (pending from the team before this PR is marked ready)
-- [ ] {{id}} ({{integration / e2e}}): {{title}}. Steps: `artifacts/{{KEY}}/manual-checks.md`
+- [ ] {{id}} ({{e2e, or integration not run locally}}): {{title}}. Steps: `artifacts/{{KEY}}/manual-checks.md`
 
 ## Risk and gates
 Risk level: {{LEVEL}} · Gates: {{each met / unmet / not yet run: CI, AI review, human review, manual checks}}

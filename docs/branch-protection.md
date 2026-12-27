@@ -5,7 +5,7 @@ One person with GitHub admin rights does this once per new product repository, r
 ## A. Repository set-up
 - [ ] **CODEOWNERS:** replace the placeholder teams in `.github/CODEOWNERS` with real users or teams (placeholders are ignored by GitHub, so code-owner review would silently not apply).
 - [ ] **Security (Settings > Code security):** dependency graph, Dependabot alerts and security updates, secret scanning with push protection. For private repositories some of these need GitHub code security.
-- [ ] **Opt-in CI jobs (Settings > Variables > Actions):** `RUN_DEPENDENCY_REVIEW=true` once the dependency graph is on; `RUN_CODEQL=true` once code scanning is on. (Integration and end-to-end tests are not run in CI: they are manual checks the team runs.)
+- [ ] **Opt-in CI jobs (Settings > Variables > Actions):** `RUN_DEPENDENCY_REVIEW=true` once the dependency graph is on; `RUN_CODEQL=true` once code scanning is on. (Integration tests run locally only; end-to-end tests are manual checks the team runs.)
 - [ ] **Actions (Settings > Actions):** default workflow permissions read-only; require approval for first-time contributors' workflows.
 - [ ] **Branch protection:** section B below, after CI has run once so the check names exist.
 
@@ -27,7 +27,6 @@ Configure as a repository **ruleset** (Settings > Rules) or classic branch prote
   - `secret scan`
   - `dependency review` once `RUN_DEPENDENCY_REVIEW` is enabled
   - `analyze (javascript-typescript)` (CodeQL) once `RUN_CODEQL` is enabled
-  - `integration (local Supabase)` once `RUN_INTEGRATION` is enabled
 - [ ] Require linear history (squash merge only; disable merge commits and rebase merges)
 - [ ] Block force pushes and deletions
 - [ ] Restrict who can push to `main` (nobody directly; merges go through PRs)

@@ -37,6 +37,12 @@ for (const c of ["rm -rf dist", "git push --force origin feat", "git -C repos/sh
 for (const c of ["git status", "git push -u origin feature/PROJ-1-x", "cat .env.example", "pnpm test",
   "sed -i 's/process.env.PORT/cfg.port/' apps/api/src/env.ts", "grep -rn process.env apps", "git commit -m 'fix: verify input'",
   "node .claude/hooks/eng-state.mjs status"]) bash(c, 0);
+// env/printenv only as the command itself, never inside a search pattern, a path or quoted text
+for (const c of ["env", "env | grep KEY", "x && printenv", "echo $(env)", "ls; env > out.txt"]) bash(c, 2);
+for (const c of ["git -C repos/shop diff --cached --name-only | grep -E '(^|/)\\.env|node_modules'",
+  "git -C repos/shop check-ignore -v apps/web/.env apps/api/.env; command -v gitleaks",
+  "node -e \"const t='env | x; env'; console.log(t)\"", "cat <<'EOF' > draft.md\nrun env | grep KEY\nEOF",
+  "env NODE_ENV=test node x.js"]) bash(c, 0);
 
 // ---- developer-only decisions: Claude may not run approve-plan or quick in any form ----
 for (const c of ["node .claude/hooks/eng-state.mjs approve-plan",
@@ -163,6 +169,12 @@ st("review round over the limit", ["story-review", "STORY-1"], 2);
 st("story-pass 1", ["story-pass", "STORY-1", "--sha", "def5678"], 0);
 expect("story 1 passed with its end commit", story("STORY-1").endSha, "def5678");
 edit("repos/shop/src/e.ts", 2, "(epic, between stories) ");
+edit("repos/shop/apps/web/CLAUDE.md", 0, "(module CLAUDE.md, any folder) ");
+edit("repos/shop/apps/web/README.md", 2, "(module README.md is not exempt) ");
+edit("repos/shop/apps/web/CLAUDE.md.bak", 2, "(name must match exactly) ");
+edit("repos/shop/apps/web/docs/x.md", 2, "(only the root docs/ is exempt) ");
+const gateBlocks = readFileSync(join(T, "artifacts", "EPIC-1", "blocks.log"), "utf8").split("\n").filter((l) => l.includes("stage-guard"));
+expect("stage-gate blocks are logged", gateBlocks.length >= 4, true);
 st("add HIGH story after approval", ["add-story", "STORY-3", "--risk", "HIGH"], 0);
 expect("story added after approval needs approval", story("STORY-3").needsApproval, true);
 st("start unapproved story", ["story-start", "STORY-3", "--sha", "def5678"], 2);
@@ -204,6 +216,20 @@ rmSync(join(T, "artifacts", "EPIC-1", "jira-draft.md"));
 jira("mcp__atlassian-mcp-v2__addCommentToJiraIssue", {}, 2, "comment without a draft");
 writeFileSync(join(T, "artifacts", "EPIC-1", "jira-draft.md"), "draft\n");
 st("close once manual checks passed", ["close"], 0);
+
+// ---- epic wrap-up: once every story passed, review findings can be fixed under the approved epic plan ----
+st("epic 2 init", ["init", "EPIC-2", "shop", "--type", "epic"], 0);
+st("epic 2 story", ["add-story", "STORY-9", "--risk", "STANDARD"], 0);
+writeFileSync(join(T, "artifacts", "EPIC-2", "epic-plan.md"), "# Epic plan\n" + "x".repeat(300));
+st("epic 2 planned", ["set-stage", "planned"], 0);
+say("approve");
+st("epic 2 story start", ["story-start", "STORY-9", "--sha", "aaa1111"], 0);
+st("epic 2 story review", ["story-review", "STORY-9"], 0);
+st("epic 2 story pass", ["story-pass", "STORY-9", "--sha", "bbb2222"], 0);
+edit("repos/shop/src/w.ts", 0, "(epic wrap-up, every story passed) ");
+writeFileSync(join(T, "artifacts", "EPIC-2", "jira-draft.md"), "draft\n");
+st("epic 2 close", ["close"], 0);
+edit("repos/shop/src/w.ts", 2, "(closed epic) ");
 
 // ---- product knowledge: only the knowledge-keeper agent opens it ----
 const kbFile = join(T, "product-knowledge", "shop", "knowledge.md");

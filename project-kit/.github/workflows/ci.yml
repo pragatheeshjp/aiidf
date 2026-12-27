@@ -2,8 +2,8 @@
 # Required checks for branch protection: verify, dependency audit, secret scan.
 # Opt-in job (repository Settings > Variables): RUN_DEPENDENCY_REVIEW = true.
 # Script contract in package.json: format:check, lint, typecheck, test:coverage, build. Node version from .nvmrc.
-# Integration and end-to-end tests are not run in CI: acceptance criteria that need a real database, API or
-# browser are manual checks the team runs (listed in the PR).
+# Integration and end-to-end tests are not run in CI. Integration tests (only for an AC that needs the real
+# database; script test:integration) run locally before commit; end-to-end checks are manual (listed in the PR).
 # Third-party actions are pinned to full commit SHAs (resolved from release tags 2026-12-22, run green in a
 # pilot repository); Dependabot updates them. Never use a moving tag.
 name: CI

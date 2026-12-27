@@ -2,9 +2,11 @@
 // PreToolUse hook (matcher: Edit|Write|MultiEdit|NotebookEdit).
 // Blocks edits under repos/<project>/ unless there is an active ticket for THAT project which is either
 // plan-approved or in quick mode within its limits. Exempt paths inside a project (gate.exempt, e.g. docs/)
-// and everything outside repos/ (docs/, artifacts/, project-kit/) pass through.
+// and everything outside repos/ (docs/, artifacts/, project-kit/) pass through. Exempt entries: "dir/" = a folder at the
+// project root, "a/b.md" = that path, a bare file name = that name at the root, except names in gate.exemptAnyFolder
+// (CLAUDE.md), which match in every folder. Every block is written to the active ticket's blocks.log.
 // Exit code 2 = block (stderr is shown to Claude). Fails closed if state is unreadable.
-import { readFileSync, writeFileSync, existsSync } from "node:fs";
+import { readFileSync, writeFileSync, existsSync, appendFileSync } from "node:fs";
 import { join, resolve, relative, isAbsolute, sep } from "node:path";
 
 let input = {};
@@ -35,9 +37,16 @@ if (parts.length === 1) process.exit(0); // a file directly in repos/ (its READM
 const project = parts[0];
 const inner = parts.slice(1).join("/");
 
+const fileName = inner.split("/").pop();
 if (cfg.gate.exempt.some((e) => (e.endsWith("/") ? inner.startsWith(lower(e)) : inner === lower(e)))) process.exit(0);
+if ((cfg.gate.exemptAnyFolder ?? []).some((e) => fileName === lower(e))) process.exit(0);
 
 const deny = (msg, next) => {
+  try {
+    const active = readFileSync(join(ARTIFACTS, ".active"), "utf8").trim();
+    if (/^[A-Z][A-Z0-9]*-\d+(-\d+)?(\.\d+)?$/.test(active) && existsSync(join(ARTIFACTS, active)))
+      appendFileSync(join(ARTIFACTS, active, "blocks.log"), JSON.stringify({ ts: new Date().toISOString(), hook: "stage-guard", rule: msg.slice(0, 120), detail: inner.slice(0, 200) }) + "\n");
+  } catch {}
   process.stderr.write(`Blocked by the stage gate: ${msg}\n${next}\n`);
   process.exit(2);
 };
@@ -79,10 +88,13 @@ if (state.mode === "quick") {
 
 if (!state.planApproved) deny(`the plan for ${key} is not approved (stage: ${state.stage}).`, "Finish /eng-start: present the plan and ask the developer to type \"approve\" in the chat (HIGH: \"approve by <tech lead>\"). Do not try another way.");
 
-// Epics: edits only while a story is in progress and its plan is approved.
+// Epics: edits only while a story is in progress and its plan is approved, or at wrap-up (every story passed)
+// to fix the epic review's findings under the approved epic plan.
 if (state.mode === "epic") {
-  const story = (state.stories ?? []).find((t) => t.key === state.currentStory);
-  if (!story || !["implementing", "reviewing"].includes(story.status)) deny(`epic ${key} has no story in progress, so ${raw} cannot be changed.`, "Start the next story first: node .claude/hooks/eng-state.mjs story-start <STORY> --sha <commit>. Do not try another way.");
+  const stories = state.stories ?? [];
+  if (!state.currentStory && stories.length && stories.every((t) => t.status === "passed")) process.exit(0);
+  const story = stories.find((t) => t.key === state.currentStory);
+  if (!story || !["implementing", "reviewing"].includes(story.status)) deny(`epic ${key} has no story in progress, so ${raw} cannot be changed.`, "Make this change inside the next story (node .claude/hooks/eng-state.mjs story-start <STORY> --sha <commit>), or ask the developer. Do not try another way.");
   if (story.needsApproval) deny(`the plan for ${story.key} changed and is not approved yet.`, "Show the changed story plan and ask the developer to type \"approve\". Do not try another way.");
   process.exit(0);
 }

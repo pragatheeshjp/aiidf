@@ -107,7 +107,8 @@ AI review is never authoritative; these run in GitHub Actions and gate the merge
 | Dependencies | **Dependabot**, `npm audit`, **OSV-Scanner** (`google/osv-scanner-action`), Trivy | Known-vulnerable packages and images | PR scan fails on new vulnerabilities. **Pin every third-party action to a full commit SHA** (see the Trivy action compromise, §4). |
 | Code quality | ESLint, Prettier, `tsc`, SonarQube/SonarCloud (optional, not evaluated) | Lint, format, types, quality gates | Required checks in branch protection |
 | Unit | Vitest or Jest, supertest (in-memory app, faked dependencies) | One test per acceptance criterion | Role confirmed from general knowledge, not re-verified |
-| Integration / E2E | Manual checks by the team | AC that need a real database, API or browser | Not automated (2.3.0) |
+| Integration | Vitest on one Supabase-local setup per project | Only AC that need the real database | Local only, not in CI (2.4.0) |
+| E2E | Manual checks by the team | AC that need a browser journey | Not automated (2.4.0) |
 | Docs | TypeDoc, OpenAPI + Redocly CLI, Mermaid | API docs from TSDoc, spec lint/preview, diagrams in Markdown | Role from general knowledge |
 
 ## 8. Organisation controls and auditing

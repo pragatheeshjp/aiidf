@@ -17,4 +17,4 @@ paths:
 - Services are plain functions/classes that do not know about HTTP; dependencies are injected so tests can fake them.
 - Multi-step writes run in a transaction; operations that can be retried are idempotent.
 - Every external call has a timeout; bounded retries with backoff only for idempotent operations.
-- An AC about status codes, validation or the error shape is proven by a route test with faked dependencies (supertest on the in-memory app, no database); one that needs the real database is a manual check.
+- An AC about status codes, validation or the error shape is proven by a route test with faked dependencies (supertest on the in-memory app, no database); one that needs the real database is an integration test on the project's one setup (`tests/integration/README.md`).

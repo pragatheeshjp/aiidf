@@ -23,7 +23,7 @@
 //   story-pass <STORY> --sha <commit>     review passed and committed; story-replan <STORY>  the story's plan changed
 //   (needs the developer's "approve" again before edits continue)
 // Split parts of a story use part keys under the original key: SMD-5.1, SMD-5.2 (never new Jira issues).
-// Manual checks (AC that need an integration or end-to-end test, run by the team, not written by Claude):
+// Manual checks (AC that need an end-to-end test, or an integration test that could not run locally; run by the team):
 //   manual-add <STORY|KEY> --kind integration|e2e --ac <AC id> --title "..."   record a pending check, prints its id
 //   manual-result <CHECK-ID> --pass|--fail --by "<who ran it>" [--note "..."]  record the result the developer reported;
 //   a failed check reopens its story. close refuses while checks are open, unless --manual-open "<reason>".

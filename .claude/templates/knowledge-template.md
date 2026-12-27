@@ -22,6 +22,9 @@ Last built: {{DATE or "not yet"}} · Last updated by ticket: {{KEY or "none"}}
 ## Conventions and how-tos
 <!-- How to add a route, a migration, a page, a test; commands that matter. -->
 
+## Integration test setup
+<!-- The project's one integration setup: path (tests/integration/), start and run commands, helpers, the ticket that built it. "none yet" until an AC needs it. -->
+
 ## Known issues and pitfalls
 <!-- Bugs found and their root cause, traps, flaky areas. Ticket key on each line. -->
 

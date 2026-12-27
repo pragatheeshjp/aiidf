@@ -130,10 +130,11 @@ Business logic in controllers or components; SQL outside repositories; `any` and
 | Proof | When | Tools | Rules |
 |---|---|---|---|
 | **Unit test** | Every AC that can be shown without a real database, API or browser (including route tests with faked dependencies) | Vitest, React Testing Library, supertest on the in-memory app | Written first; fast, deterministic, no network or database; one behaviour per test; Arrange-Act-Assert. |
-| **Manual check** (integration or end-to-end) | An AC that needs a real database (RLS both ways), a real external API or a browser journey | The team, on the local stack | Claude writes preconditions, steps and expected result, records it and comments on the Jira ticket; the developer runs it and reports the result; the PR lists it as a checkbox. |
+| **Integration test** | Only an AC that cannot be proven without the real database (RLS both ways, constraints, a migration, a route against the database) | Vitest on the project's **one** setup (`tests/integration/`, Supabase local), `pnpm test:integration` | The first such AC builds the setup as an approved plan step and records it in `tests/integration/README.md` and the knowledge base; every later one reuses it. Runs locally before commit, not in CI. A second setup is a review BLOCKER. |
+| **Manual check** (end-to-end) | An AC that needs a browser journey | The team, on the local stack | Claude writes preconditions, steps and expected result, records it and comments on the Jira ticket; the developer runs it and reports the result; the PR lists it as a checkbox. |
 | **Regression** | A fixed bug stays fixed | Unit test | Every bug fix starts with a test that fails first. |
 
-- **Not required:** coverage targets, extra edge-case tests, break-it checks, integration or Playwright test suites.
+- **Not required:** coverage targets, extra edge-case tests, break-it checks, Playwright suites, integration tests an AC does not demand.
 - **Test data:** factories/builders with dummy data; no production data, ever; seeds are deterministic; secrets for tests are fake and clearly labelled.
 - **Mocking:** mock only at the boundary (HTTP clients, queues, clock, randomness); prefer small fakes over mocks; never mock the unit under test or domain logic; contract-test the fakes against the real service where it matters.
 - **Quality of tests:** named by behaviour, independent, no `sleep`, no order dependence; flaky tests are fixed or quarantined with a ticket within a sprint. Never skip, weaken or delete a failing test to get green.

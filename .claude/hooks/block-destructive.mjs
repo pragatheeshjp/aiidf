@@ -25,6 +25,13 @@ function logBlock(what, detail) {
   } catch {}
 }
 
+// The command with heredoc bodies and quoted strings blanked out (used by rules that must not match inside text).
+function withoutQuotedText(cmd) {
+  return cmd
+    .replace(/<<-?\s*(['"]?)(\w+)\1[^\n]*\n[\s\S]*?\n\s*\2\s*(?=\n|$)/g, "<<HEREDOC")
+    .replace(/'[^']*'|"(?:\\[\s\S]|[^"\\])*"/g, "''");
+}
+
 const input = readInput();
 const command = input.tool_input?.command ?? "";
 if (!command) process.exit(0);
@@ -42,7 +49,10 @@ const rules = [
   [/\bgit\b[^\n]*\s--no-verify\b|\bHUSKY=0\b/, "skipping git hooks (--no-verify / HUSKY=0)"],
   // A .env FILE name starts the token (after a space, quote, =, / or \): `process.env.X` in code is not a file.
   [/\b(cat|type|more|less|head|tail|grep|sed|awk|cp|mv|Get-Content)\b[^|;&\n]*(?:^|[\s"'=/\\*])\.env(?!\.(example|sample|template)\b)(\.[A-Za-z0-9_-]+)?(?![A-Za-z0-9_-])/, "reading .env files via the shell"],
-  [/\b(printenv|env)\s*($|[|;&])/, "dumping environment variables"],
+  // Only env/printenv used as the command itself (line start, after | ; & or $( , or after xargs/sudo) with nothing
+  // after it but a pipe, redirect or end. Checked on the command with quoted text and heredocs removed, so a grep
+  // pattern like '\.env|x', a path like apps/.env or draft text inside node -e "..." is not read as a dump.
+  [/(?:^\s*|[|;&(]\s*|\bxargs\s+|\bsudo\s+)(?:printenv|env)\s*(?:$|[|;&)>])/m, "dumping environment variables", withoutQuotedText],
   [/\b(curl|wget)\b[^|\n]*\|\s*(ba|z)?sh\b/, "piping a download into a shell"],
   [/\bchmod\s+-R\s+777\b/, "chmod -R 777"],
   // Plan approval and quick-mode consent belong to the developer, who runs them with the ! prefix. Claude may not run
@@ -55,8 +65,8 @@ const rules = [
 // Product knowledge: only the knowledge-keeper agent may touch it from the shell.
 if (/product-knowledge/.test(command) && input.agent_type !== "knowledge-keeper") rules.unshift([/product-knowledge/, "the product knowledge base (use /eng-ask <project> <question>; only the knowledge-keeper agent opens it)"]);
 
-for (const [re, what] of rules) {
-  if (re.test(command)) {
+for (const [re, what, view] of rules) {
+  if (re.test(view ? view(command) : command)) {
     logBlock(what, command);
     process.stderr.write(`Blocked by company policy: ${what}. Command: ${command}\nIf this is genuinely required, ask the developer to run it themselves.\n`);
     process.exit(2);

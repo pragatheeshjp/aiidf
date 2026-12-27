@@ -1,11 +1,12 @@
 {
-  "version": "2.3.0",
-  "note": "Quality gates per risk level. Tests prove the acceptance criteria and nothing more: one unit test per AC, or a manual check (integration or end-to-end) that the team runs and reports. Nothing here is satisfied by AI output alone: CI and the named humans remain required.",
+  "version": "2.4.0",
+  "note": "Quality gates per risk level. Tests prove the acceptance criteria and nothing more: one unit test per AC; an integration test only when the AC demands it, always on the project's one integration setup; or a manual end-to-end check that the team runs and reports. Nothing here is satisfied by AI output alone: CI and the named humans remain required.",
   "always": [
     "lint",
     "typecheck",
     "build",
     "unit_tests_pass",
+    "integration_tests_pass_if_any",
     "secret_scan",
     "dependency_scan",
     "ci_green",
@@ -13,9 +14,10 @@
     "ai_review"
   ],
   "tests": {
-    "proof": "each acceptance criterion has exactly one proof: a unit test, or a manual check",
+    "proof": "each acceptance criterion has exactly one proof: a unit test, an integration test (only when the AC demands it), or a manual check",
     "unit": "written by Claude, test first; the whole unit suite runs before each commit and in CI",
-    "manual": "an AC that needs a real database, API or browser (integration or end-to-end) is a manual check: Claude writes the steps and expected result, records it (eng-state manual-add), comments on the Jira ticket and tells the developer it is pending from them; Claude never writes integration or Playwright tests",
+    "integration": "only when the AC cannot be proven without a real boundary (database queries, constraints, RLS, migrations, an API route against the real database); with faked dependencies it is a unit test. One setup per project: the first AC that demands it builds the setup as a planned, approved step and records it in repos/<project>/tests/integration/README.md and the knowledge base's Integration test setup section; every later integration test reuses it; changing the setup needs a plan line and approval. Runs locally (pnpm test:integration) before the commit of any story or ticket with an integration AC; not run in CI",
+    "manual": "an AC that needs a browser journey (end-to-end) is a manual check: Claude writes the steps and expected result, records it (eng-state manual-add), comments on the Jira ticket and tells the developer it is pending from them; Claude never writes Playwright tests. An integration test that cannot run locally (no Docker) is reported as degraded and also recorded as a manual integration check",
     "not_required": "coverage targets, extra edge-case tests, break-it checks",
     "existing_tests": "never deleted, skipped or loosened to get green; changed only when the story's AC deliberately changes that behaviour"
   },

@@ -45,11 +45,12 @@ Slices: {{n}} · Parts touched: {{web / API / database schema / jobs}} · Split 
 | 1 | S1 | `{{path relative to the project}}` ({{new | modified}}) | {{what}} | AC {{n}} |
 
 ## AC proof
-<!-- One proof per AC. Unit test unless the AC needs a real database, API or browser: then a manual check the team runs. No other tests. -->
+<!-- One proof per AC. Unit test unless the AC needs the real database (Integration, on the project's one setup: tests/integration/README.md) or a browser journey (Manual e2e, run by the team). No other tests. -->
 | AC | Proof | Detail |
 |---|---|---|
 | AC1 | Unit | `{{path}}` › {{test name}} |
-| AC2 | Manual (integration / e2e) | {{what is checked; steps go to manual-checks.md}} |
+| AC2 | Integration | `tests/integration/{{name}}.int.test.ts` › {{test name}} · setup: {{reuse | build in S1 (first integration AC)}} |
+| AC3 | Manual (e2e) | {{what is checked; steps go to manual-checks.md}} |
 
 ## Data and contract changes
 {{Migrations, RLS policies, API changes; or "none".}}

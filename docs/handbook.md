@@ -68,12 +68,12 @@ Every ticket belongs to one project. The full step-by-step flow with its diagram
 |---|---|---|
 | Plan approved by | the developer | the tech lead (named) |
 | Human reviewers | 1 | 2 |
-| Tests | one proof per AC: a unit test, or a manual check the team runs | same |
+| Tests | one proof per AC: a unit test, an integration test when the AC needs the real database, or a manual e2e check the team runs | same |
 | Design | no | a Design notes section in the plan, approved with it |
 | AI review | code-reviewer (with its Security section) | code-reviewer with the HIGH security checklist |
 | Security | AI review | AI review plus a human look |
 
-Both levels: lint, typecheck, the whole unit suite and build before each commit, and CI green. No coverage targets and no tests beyond the acceptance criteria. An AC that needs a real database, API or browser (integration or end-to-end) is a **manual check**: Claude writes the steps, records it, comments on the Jira ticket and tells the developer it is pending from them; the PR lists it as a checkbox.
+Both levels: lint, typecheck, the whole unit suite and build before each commit, and CI green. No coverage targets and no tests beyond the acceptance criteria. An AC that needs the real database gets an **integration test** on the project's one setup (`tests/integration/README.md`; the first such AC builds it, later ones reuse it; local only, not in CI). An AC that needs a browser journey (end-to-end) is a **manual check**: Claude writes the steps, records it, comments on the Jira ticket and tells the developer it is pending from them; the PR lists it as a checkbox.
 Quick mode is only for STANDARD changes. The approver's name is recorded, not verified.
 
 ## 6. Agents

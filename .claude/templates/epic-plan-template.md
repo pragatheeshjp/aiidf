@@ -24,7 +24,7 @@ Project: `repos/{{PROJECT}}` · Source: {{Jira URL or "manual"}} · Epic risk: {
 - **Acceptance criteria:** AC1 ..., AC2 ... (each testable)
 - **Risk checklist:** auth / data / contract / money / rollback / spread: {{yes/no/unsure + evidence}}
 - **Changes (slices):** S1 `path` (new/modified): what · AC n
-- **AC proof:** per AC, Unit (`path` › test) or Manual (integration / e2e: what is checked); no other tests
+- **AC proof:** per AC, Unit (`path` › test), Integration (only when the AC needs the real database; `tests/integration/…` › test; setup reused, or built by the first story that needs it) or Manual (e2e: what is checked); no other tests
 - **Design notes (HIGH):** boundaries, data and RLS, auth, failure modes, rollout
 - **Rollback:** {{one line (STANDARD) or steps (HIGH)}}
 
