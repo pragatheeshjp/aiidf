@@ -13,7 +13,7 @@ Eight specialised agents in `.claude/agents/`. Each runs in its own context wind
 | requirement-analyst | Refines an unclear story before planning | backlog refinement | sonnet | Read, Glob, Grep, Write | solution-planning |
 | documentation-agent | TSDoc, README, OpenAPI, ADRs, `docs/` | on request | sonnet | Read, Glob, Grep, Bash, Write, Edit | documentation-generation |
 | release-agent | Release readiness, version proposal, release notes | before a release | sonnet | Read, Glob, Grep, Bash, Write | pr-preparation |
-| knowledge-keeper | Builds, updates and answers from `product-knowledge/<project>/knowledge.md`; the only agent that may open it | `/eng-ask`, `/eng-pr` | opus for BUILD, sonnet for UPDATE and ASK | Read, Glob, Grep, Bash, Write, Edit | (own steps) |
+| knowledge-keeper | Builds, updates, refreshes and answers from `product-knowledge/<project>/knowledge.md`; the only agent that may open it | `/eng-ask`, `/eng-pr` | opus for BUILD, sonnet for UPDATE, REFRESH and ASK | Read, Glob, Grep, Bash, Write, Edit | (own steps) |
 
 planner, code-reviewer, bug-analyzer and developer are the daily flow. The others cover the remaining roles (Requirement Analyst, Documentation, Release, product knowledge) and are called when the work needs them. Testing has no agent: each AC gets one unit test written with the code, or a manual check the team runs.
 

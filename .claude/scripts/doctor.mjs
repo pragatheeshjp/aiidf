@@ -95,6 +95,8 @@ for (const p of projects) {
   if (/^\d+/.test(want) && Number(want.split(".")[0]) !== major) notes.push(`wants Node ${want} (.nvmrc), this machine runs ${process.versions.node}: local results may differ from CI`);
   const kit = run("node", [join(ROOT, ".claude", "hooks", "eng-project.mjs"), "diff", p, "--summary"]);
   if (kit.ok && !/^kit: 0 missing, 0 kit-owned/.test(kit.out)) notes.push(`${kit.out} (details: node .claude/hooks/eng-project.mjs diff ${p})`);
+  const kb = run("node", [join(ROOT, ".claude", "scripts", "knowledge-check.mjs"), p, "--summary"]);
+  if (kb.ok && !/^knowledge: FRESH/.test(kb.out)) notes.push(`${kb.out} (details: /eng-ask ${p} check)`);
   if (existsSync(join(dir, ".husky")) && !run("git", ["-C", dir, "config", "core.hooksPath"]).out.includes(".husky")) notes.push("git hooks not installed (pnpm install runs husky)");
   notes.length ? add("WARN", `Project ${p}`, notes.join("; "), `See each note; register with /eng-project ${p} if needed.`) : add("OK", `Project ${p}`, "ready");
 }

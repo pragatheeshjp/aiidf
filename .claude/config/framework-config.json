@@ -4,6 +4,17 @@
   "commandPrefix": "eng",
   "directories": { "artifacts": "artifacts", "repos": "repos", "kit": "project-kit" },
   "stages": ["started", "planned", "plan-approved", "implementing", "reviewing", "pr-open", "closed", "quick"],
+  "knowledge": {
+    "description": "Staleness check for product-knowledge/<project>/knowledge.md (scripts/knowledge-check.mjs, warn only). Uncovered = commits on the main branch since the Synced time whose ticket key is not in Change history. CHECK: 1 to checkUpTo uncovered commits, or dead references in the repo's docs/knowledge.md. STALE: more than checkUpTo, a risky path touched, a dead reference in the product knowledge, or an uncovered commit older than maxAgeDays.",
+    "staleness": {
+      "checkUpTo": 4,
+      "maxAgeDays": 90,
+      "fetchWarnDays": 7,
+      "riskyPaths": ["supabase/migrations/", "/routes/", "/auth/"],
+      "ignoreSubjects": "^(chore|build)\\(deps",
+      "branches": ["origin/main", "main", "origin/master", "master"]
+    }
+  },
   "kit": {
     "description": "project-kit/ files copied once by eng-project add (never overwritten). eng-project diff compares a project with the current kit; projectOwned files are expected to differ.",
     "projectOwned": ["CLAUDE.md", "apps/web/CLAUDE.md", "apps/api/CLAUDE.md", "supabase/CLAUDE.md", "docs/knowledge.md", ".github/CODEOWNERS", ".nvmrc", ".gitignore"]

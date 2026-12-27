@@ -61,5 +61,17 @@ Double-braced boxes are human decisions.
 - **Scope changes after approval:** `revoke-plan`, revise the plan, approve again.
 - **CI fails:** Claude reads the logs (`gh pr checks`, `gh run view`), explains the cause and proposes a fix; it never re-runs or bypasses a required check to get green.
 
+## Knowledge staleness
+
+`node .claude/scripts/knowledge-check.mjs <project>` (or `/eng-ask <project> check`) compares `product-knowledge/<project>/knowledge.md` with the product repo's git history. It costs no tokens, prints no knowledge text and only warns.
+
+| Signal | Meaning |
+|---|---|
+| Commits not recorded | Commits on the main branch since the file's `Synced:` time whose ticket key is not in its Change history, or that carry no key (hotfixes, work outside the framework). Dependency bumps (`chore(deps)`) are ignored. |
+| Risky areas | Those commits touched `supabase/migrations/`, routes or auth. |
+| Dead references | Paths the file cites that no longer exist; the same check runs on the repo's own `docs/knowledge.md`. |
+
+Status: **FRESH**; **CHECK** (1 to 4 commits not recorded, or dead references in the repo's `docs/knowledge.md`); **STALE** (5 or more, a risky area, a dead reference in the product knowledge, or a commit not recorded for over 90 days). Thresholds: `framework-config.json` › `knowledge.staleness`. It shows in `/eng-doctor`, at `/eng-start` (one line when STALE; you choose to refresh or go on) and above `/eng-ask` answers. `/eng-ask <project> refresh` has the knowledge-keeper (Sonnet) read only the commits not recorded and update the affected sections; `build` (Opus) rebuilds the whole file.
+
 ## 5. Status of the integrations
 Steps 1 to 12 (up to the prepared PR text) ran end to end on a sample project registered under `repos/`, with a manually entered requirement, including the HIGH risk variation. **Not yet verified:** reading a real Jira ticket and posting a comment (the Atlassian login has not been done), `git push` and `gh pr create` against a real remote, and the CI workflows in GitHub Actions. These are the purpose of the proof of concept.

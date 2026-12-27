@@ -77,6 +77,7 @@
       "Bash(cd repos/*)",
       "Bash(node .claude/hooks/eng-project.mjs list *)",
       "Bash(node .claude/hooks/eng-project.mjs diff *)",
+      "Bash(node .claude/scripts/knowledge-check.mjs *)",
       "Bash(node .claude/hooks/eng-state.mjs confirm-repro *)",
       "Bash(node .claude/hooks/eng-state.mjs add-story *)",
       "Bash(node .claude/hooks/eng-state.mjs story-start *)",

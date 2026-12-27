@@ -3,6 +3,7 @@
 What this product is and how it really works, kept by the `knowledge-keeper` agent. Read it only through `/eng-ask {{PROJECT}} <question>`: a hook keeps this file out of every other Claude session context. Build or refresh it with `/eng-ask {{PROJECT}} build`; `/eng-pr` updates it after every ticket.
 
 Last built: {{DATE or "not yet"}} · Last updated by ticket: {{KEY or "none"}}
+Synced: {{UTC time of the last build, update or refresh, e.g. 2026-12-28T10:15Z}}
 
 ## Overview
 <!-- What the product does, for whom, main user journeys. -->
