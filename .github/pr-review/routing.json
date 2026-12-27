@@ -1,0 +1,67 @@
+{
+  "note": "Which reviewers run. Keys match files in agents/. Globs are relative to the repository root; add patterns for your layout.",
+  "org-general-reviewer": {
+    "always": true
+  },
+  "org-test-reviewer": {
+    "paths": [
+      "**/*.{ts,tsx,js,jsx,mjs,cjs,py,java,kt,go,rs,cs,rb,php,swift}"
+    ]
+  },
+  "org-security-reviewer": {
+    "paths": [
+      "**/*auth*",
+      "**/auth/**",
+      "**/middleware/**",
+      "**/*payment*/**",
+      "**/*billing*/**",
+      "**/*.sql",
+      "**/migrations/**",
+      ".github/**",
+      "**/Dockerfile*",
+      "**/package.json",
+      "**/requirements*.txt",
+      "**/pom.xml",
+      "**/go.mod",
+      "**/.env.example"
+    ],
+    "also": "Run it too when the description says the risk is high, or the diff handles secrets, sessions, permissions, money or personal data. When unsure, run it."
+  },
+  "org-database-reviewer": {
+    "paths": [
+      "**/*.sql",
+      "**/migrations/**",
+      "**/supabase/**",
+      "**/prisma/**",
+      "**/models/**",
+      "**/repositories/**"
+    ]
+  },
+  "org-api-reviewer": {
+    "paths": [
+      "**/api/**",
+      "**/routes/**",
+      "**/controllers/**",
+      "**/*openapi*",
+      "**/*.proto",
+      "**/*.graphql"
+    ]
+  },
+  "org-frontend-reviewer": {
+    "paths": [
+      "**/web/**",
+      "**/components/**",
+      "**/*.{tsx,jsx,vue,svelte,css,scss,html}"
+    ]
+  },
+  "org-devops-reviewer": {
+    "paths": [
+      "**/Dockerfile*",
+      "**/*compose*.yml",
+      "**/.dockerignore",
+      ".github/**",
+      "**/*.tf",
+      "**/k8s/**"
+    ]
+  }
+}
