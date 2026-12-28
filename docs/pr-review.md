@@ -78,7 +78,7 @@ The exact file patterns are in `routing.json`. Add your own folders there if a r
 | NIT | Optional preference |
 | QUESTION | Possible risk that needs checking |
 
-**Categories:** Bug, Security, Database, API, Frontend, Testing, DevOps, Maintainability.
+**Categories:** Bug, Security, Database, API, Frontend, Testing, DevOps, Performance, Maintainability.
 
 A BLOCKER comment does not block the merge by itself.
 

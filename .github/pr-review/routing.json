@@ -10,6 +10,8 @@
       "**/middleware/**",
       "**/*payment*/**",
       "**/*billing*/**",
+      "**/*payment*",
+      "**/*billing*",
       "**/*.sql",
       "**/migrations/**",
       ".github/**",

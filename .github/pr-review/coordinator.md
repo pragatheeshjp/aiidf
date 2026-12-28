@@ -34,7 +34,7 @@ Coordinate the review of one pull request. AI review is advice: it never replace
 # Comment format
 
 Developers and `/eng-fix-review` read these comments, so keep the labels exactly. Number findings PR-1,
-PR-2 and so on. Use one category: Bug, Security, Database, API, Frontend, Testing, DevOps, Maintainability.
+PR-2 and so on. Use one category: Bug, Security, Database, API, Frontend, Testing, DevOps, Performance, Maintainability.
 
 ```
 **[SEVERITY] [Category] PR-n**
