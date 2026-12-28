@@ -1,0 +1,29 @@
+# Automatic AI review of pull requests. The logic lives in the AIIDF repository; change it there.
+# Needs: the Claude GitHub App on this repository and the ANTHROPIC_API_KEY secret
+# (plus AIIDF_READ_TOKEN when AIIDF is private).
+name: PR review
+
+on:
+  pull_request:
+    types: [opened, reopened, ready_for_review]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pr-review-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  review:
+    permissions:
+      contents: read
+      pull-requests: write
+      id-token: write
+    uses: pragatheeshjp/aiidf/.github/workflows/pr-review.yml@main
+    # To try a change before it is merged into AIIDF main, point "uses" above at the branch and add:
+    # with:
+    #   aiidf_ref: <branch>
+    secrets:
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+      AIIDF_READ_TOKEN: ${{ secrets.AIIDF_READ_TOKEN }}

@@ -1,0 +1,128 @@
+# Shared AI review for pull requests. Product repositories call it (project-kit/.github/workflows/pr-review.yml).
+# Advice only: it comments, and never pushes, approves or merges. Human review and CI stay required.
+# Instructions: .github/pr-review/. Standards: .claude/rules/ and docs/coding-standards.md.
+name: PR review (shared)
+
+on:
+  workflow_call:
+    inputs:
+      aiidf_ref:
+        # AIIDF branch or commit to read the agents and standards from. Set only to try out changes.
+        type: string
+        default: main
+    secrets:
+      ANTHROPIC_API_KEY:
+        required: true
+      AIIDF_READ_TOKEN:
+        # Read-only "Contents" token for the AIIDF repository; needed when AIIDF is private.
+        required: false
+
+jobs:
+  review:
+    name: AI review
+    # Drafts and bot PRs (such as Dependabot) are skipped. Fork PRs must never receive the API key.
+    if: >-
+      !github.event.pull_request.draft &&
+      github.event.pull_request.user.type != 'Bot' &&
+      github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      pull-requests: write
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+
+      # The PR must not steer its own review. The action restores the root .claude/, .mcp.json and CLAUDE.md
+      # from the base branch. It does not cover nested ones, so the next three steps replace the PR's copies
+      # with the base branch's. The PR's changes to them stay visible in the diff.
+      - name: Remove nested agent instructions from the PR branch
+        run: |
+          find . -mindepth 2 \( -type f -o -type l \) \( -name CLAUDE.md -o -name CLAUDE.local.md -o -name AGENTS.md \) -not -path './.git/*' -delete
+          find . -mindepth 2 -name .claude -not -path './.git/*' -prune -exec rm -rf {} +
+
+      - name: Get the project instructions from the base branch
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: .base-instructions
+          persist-credentials: false
+          sparse-checkout: |
+            CLAUDE.md
+            AGENTS.md
+          sparse-checkout-cone-mode: false
+
+      - name: Restore the nested project instructions
+        run: |
+          root="$(pwd -P)"
+          cd .base-instructions
+          find . -mindepth 2 -type f \( -name CLAUDE.md -o -name AGENTS.md \) -not -path './.git/*' -not -path '*/.claude/*' -print0 |
+            while IFS= read -r -d '' file; do
+              dir="$root/$(dirname "${file#./}")"
+              # Never write through a symlink the PR put in the way.
+              if [ "$(realpath -m "$dir")" != "$dir" ] || ! mkdir -p "$dir"; then
+                echo "Skipped ${file#./}: its folder is not a plain folder in the PR"
+                continue
+              fi
+              cp "$file" "$dir/"
+              echo "Restored ${file#./}"
+            done
+          cd "$root"
+          rm -rf .base-instructions
+
+      - name: Get the review agents and standards
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: pragatheeshjp/aiidf
+          ref: ${{ inputs.aiidf_ref }}
+          path: .aiidf
+          token: ${{ secrets.AIIDF_READ_TOKEN || github.token }}
+          persist-credentials: false
+          sparse-checkout: |
+            .github/pr-review
+            .claude/rules
+            docs
+
+      # Installed as user-level subagents so each file's tools and model are applied.
+      - name: Install the review agents
+        run: |
+          mkdir -p "$HOME/.claude/agents"
+          cp .aiidf/.github/pr-review/agents/*.md "$HOME/.claude/agents/"
+          mkdir -p "$HOME/.claude/pr-review"
+          cp .aiidf/.github/pr-review/read-only-bash.mjs "$HOME/.claude/pr-review/"
+
+      # Reopening or re-marking a PR runs the review again. Only the review bot's own comments are collected.
+      - name: Get the earlier review findings
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          bot='select(.user.login == "claude[bot]" or .user.login == "github-actions[bot]") | select(.body | test("\\[(BLOCKER|MAJOR|MINOR|NIT)\\]"))'
+          for source in "pulls/$PR/comments" "issues/$PR/comments"; do
+            gh api "repos/$REPO/$source" --paginate --jq ".[] | $bot | {path, line: (.line // .original_line), body}"
+          done > .aiidf/earlier-findings.jsonl
+          echo "Earlier review comments: $(wc -l < .aiidf/earlier-findings.jsonl)"
+
+      - name: Run the review
+        uses: anthropics/claude-code-action@bbf0250c9672175517039bce8e01e0ec1dfc7b23 # v1.0.298
+        env:
+          GH_TOKEN: ${{ github.token }}
+          # The coordinator must wait for the reviewers before it posts.
+          CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: "1"
+        with:
+          anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+          prompt: |
+            Repository: ${{ github.repository }}
+            Pull request number: ${{ github.event.pull_request.number }}
+            Read .aiidf/.github/pr-review/coordinator.md and follow it.
+          claude_args: >-
+            --model opus
+            --max-turns 40
+            --permission-mode default
+            --allowedTools "Task,Agent,Read,Glob,Grep,Bash(gh pr view:*),Bash(gh pr diff:*),Bash(gh pr comment:*),mcp__github_inline_comment__create_inline_comment"
+            --disallowedTools "Edit,Write,NotebookEdit,WebFetch,WebSearch"
