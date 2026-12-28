@@ -76,12 +76,12 @@ function load(key) {
     fail(`[DEGRADED:malformed:eng-state] ${f} is not valid JSON`, 3);
   }
 }
-function save(state, cmd, from) {
+function save(state, cmd, from, extra = {}) {
   state.updatedAt = now();
   const f = fileOf(state.key);
   writeFileSync(`${f}.tmp`, JSON.stringify(state, null, 2) + "\n");
   renameSync(`${f}.tmp`, f);
-  appendFileSync(join(dirOf(state.key), "audit.log"), JSON.stringify({ ts: state.updatedAt, user: userInfo().username, cmd, key: state.key, from, to: state.stage, mode: state.mode, planApproved: state.planApproved }) + "\n");
+  appendFileSync(join(dirOf(state.key), "audit.log"), JSON.stringify({ ts: state.updatedAt, user: userInfo().username, cmd, key: state.key, from, to: state.stage, mode: state.mode, planApproved: state.planApproved, ...extra }) + "\n");
 }
 const activeKey = () => (existsSync(ACTIVE) ? readFileSync(ACTIVE, "utf8").trim() : null);
 function setActive(key) {
@@ -252,7 +252,7 @@ switch (cmd) {
     const from = s.stage;
     if (cmd === "story-replan") {
       t.needsApproval = true;
-      save(s, cmd, from);
+      save(s, cmd, from, { story: t.key });
       console.log(`${t.key}: plan changed; edits are blocked until the developer types approve`);
       break;
     }
@@ -280,7 +280,7 @@ switch (cmd) {
       const left = s.stories.filter((x) => x.status !== "passed").length;
       Object.assign(s, { currentStory: null, stage: left ? "implementing" : "reviewing" });
     }
-    save(s, cmd, from);
+    save(s, cmd, from, { story: t.key, ...(sha ? { sha } : {}) });
     const left = s.stories.filter((x) => x.status !== "passed").map((x) => x.key);
     console.log(`${t.key}: ${t.status}${cmd === "story-review" ? ` (round ${t.rounds})` : ""}; stories left: ${left.length ? left.join(", ") : "none (epic wrap-up next)"}`);
     break;
@@ -298,7 +298,7 @@ switch (cmd) {
     s.manualChecks ??= [];
     const id = `${owner}-M${s.manualChecks.filter((c) => c.story === owner).length + 1}`;
     s.manualChecks.push({ id, story: owner, ac, kind, title, status: "pending", addedAt: now() });
-    save(s, "manual-add", s.stage);
+    save(s, "manual-add", s.stage, { story: owner, check: id });
     console.log(`${id}: manual ${kind} check for ${owner} ${ac} recorded as pending from the developer`);
     break;
   }
@@ -319,7 +319,7 @@ switch (cmd) {
       Object.assign(t, { status: "reopened" });
       reopened = `; ${t.key} reopened: start it again with story-start to fix it`;
     }
-    save(s, "manual-result", s.stage);
+    save(s, "manual-result", s.stage, { story: c.story, check: c.id, result: c.status });
     console.log(`${c.id}: ${c.status} (run by ${by})${reopened}`);
     break;
   }

@@ -230,6 +230,18 @@ edit("repos/shop/src/w.ts", 0, "(epic wrap-up, every story passed) ");
 writeFileSync(join(T, "artifacts", "EPIC-2", "jira-draft.md"), "draft\n");
 st("epic 2 close", ["close"], 0);
 edit("repos/shop/src/w.ts", 2, "(closed epic) ");
+// epic metrics: built from state.json, audit.log and the story reviews, no tokens
+cpSync(join(ROOT, ".claude", "scripts", "epic-metrics.mjs"), join(T, ".claude", "scripts", "epic-metrics.mjs"));
+mkdirSync(join(T, "artifacts", "EPIC-2", "STORY-9"), { recursive: true });
+writeFileSync(join(T, "artifacts", "EPIC-2", "STORY-9", "review.md"), "# Review\n\n## Summary\nBLOCKER 0 · MAJOR 1 · MINOR 2 · NIT 0 · Questions 0\n");
+const em = spawnSync("node", [join(T, ".claude", "scripts", "epic-metrics.mjs"), "EPIC-2", "--json"], { encoding: "utf8" });
+const emr = JSON.parse(em.stdout || "{}");
+expect("epic metrics: rounds from state", emr.rows?.[0]?.rounds, 1);
+expect("epic metrics: findings from review.md", emr.rows?.[0]?.findings?.major, 1);
+expect("epic metrics: start and pass times from audit.log", Boolean(emr.rows?.[0]?.start && emr.rows?.[0]?.end), true);
+spawnSync("node", [join(T, ".claude", "scripts", "epic-metrics.mjs"), "EPIC-2", "--write"], { encoding: "utf8" });
+expect("epic metrics written", existsSync(join(T, "artifacts", "EPIC-2", "epic-metrics.md")), true);
+expect("epic metrics refuses a non-epic", spawnSync("node", [join(T, ".claude", "scripts", "epic-metrics.mjs"), "PROJ-1"], { encoding: "utf8" }).status, 2);
 
 // ---- product knowledge: only the knowledge-keeper agent opens it ----
 const kbFile = join(T, "product-knowledge", "shop", "knowledge.md");
@@ -295,6 +307,18 @@ expect("repo docs/knowledge.md dead reference", JSON.parse(kc("--json").stdout).
 rmSync(join(T, "product-knowledge", "kb"), { recursive: true });
 expect("no knowledge file yet", status(), "MISSING");
 expect("unknown project refused", spawnSync("node", [join(T, ".claude", "scripts", "knowledge-check.mjs"), "nope"], { encoding: "utf8" }).status, 2);
+
+// ---- session-metrics context: splits context growth between API calls by source ----
+const tr = join(T, "ctx.jsonl");
+const msg = (id, ctx, content) => JSON.stringify({ type: "assistant", timestamp: "2026-12-28T10:00:00Z", message: { id, model: "claude-sonnet-5-6", usage: { input_tokens: 10, cache_read_input_tokens: ctx - 10, cache_creation_input_tokens: 0, output_tokens: 5 }, content } });
+writeFileSync(tr, [
+  msg("m1", 50000, [{ type: "tool_use", id: "t1", name: "Bash", input: { command: "ls" } }]),
+  JSON.stringify({ type: "user", message: { content: [{ type: "tool_result", tool_use_id: "t1", content: "x".repeat(40000) }] } }),
+  msg("m2", 60000, [{ type: "text", text: "done" }]),
+].join("\n") + "\n");
+const cr = JSON.parse(spawnSync("node", [join(ROOT, ".claude", "scripts", "session-metrics.mjs"), "context", tr, "--json"], { encoding: "utf8" }).stdout || "{}");
+expect("context report start and peak", `${cr.start}/${cr.peak}`, "50000/60000");
+expect("context growth goes to the Bash result", cr.sources?.[0]?.[0], "result: Bash");
 
 rmSync(T, { recursive: true, force: true });
 for (const f of failures) console.log(`FAIL ${f}`);

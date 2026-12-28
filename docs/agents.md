@@ -11,7 +11,7 @@ Eight specialised agents in `.claude/agents/`. Each runs in its own context wind
 | **bug-analyzer** | Reproduce, root cause, fix proposal, regression test | `/eng-start` on bugfix tickets | opus | Read, Glob, Grep, Bash, Write | bug-fixing |
 | developer | Implements a large slice, or a whole epic story (STORY mode): one unit test per AC, manual checks for the team | `/eng-implement`, epic story loop | sonnet | Read, Glob, Grep, Write, Edit, Bash | testing |
 | requirement-analyst | Refines an unclear story before planning | backlog refinement | sonnet | Read, Glob, Grep, Write | solution-planning |
-| documentation-agent | TSDoc, README, OpenAPI, ADRs, `docs/` | on request | sonnet | Read, Glob, Grep, Bash, Write, Edit | documentation-generation |
+| documentation-agent | TSDoc, README, OpenAPI, ADRs, `docs/`; EPIC-REPORT mode: an epic's report, Jira drafts and PR body | on request; epic wrap-up | sonnet | Read, Glob, Grep, Bash, Write, Edit | documentation-generation |
 | release-agent | Release readiness, version proposal, release notes | before a release | sonnet | Read, Glob, Grep, Bash, Write | pr-preparation |
 | knowledge-keeper | Builds, updates, refreshes and answers from `product-knowledge/<project>/knowledge.md`; the only agent that may open it | `/eng-ask`, `/eng-pr` | opus for BUILD, sonnet for UPDATE, REFRESH and ASK | Read, Glob, Grep, Bash, Write, Edit | (own steps) |
 
@@ -28,7 +28,7 @@ planner, code-reviewer, bug-analyzer and developer are the daily flow. The other
 | bug-analyzer | Ticket key, project, the report (steps, expected, actual, logs, versions) | `bug-analysis.md`: reproduction, evidence, one-sentence root cause with proof, minimal fix, regression test; or "not reproduced" plus what is missing | The failing path, recent changes to it |
 | developer | Ticket key, project, the slice of the approved plan (STORY mode: epic and story key) | Code and one test per AC (unit; integration on the one setup only when the AC needs the real database), manual checks written for browser journeys, real lint/typecheck/unit/build (and integration) output, files changed | One slice and the files it touches |
 | requirement-analyst | Ticket key, project, verbatim ticket text, type | `requirements.md`: goal, criteria, open questions, conflicts with existing behaviour | Ticket, `docs/`, a light skim of the code |
-| documentation-agent | Ticket key, project, base branch | Updated docs; list of files changed and unverifiable claims | The diff, the plan, existing docs |
+| documentation-agent | Ticket key, project, base branch (EPIC-REPORT: epic key, project) | Updated docs; list of files changed and unverifiable claims (EPIC-REPORT: `epic-report.md`, Jira drafts, `pr.md`) | The diff, the plan, existing docs |
 | release-agent | Project, last tag, tickets included | `readiness.md`, proposed version, `release-notes.md` | Commits since the tag, CI and review status |
 | knowledge-keeper | Mode (BUILD, UPDATE, ASK), project; a question or a ticket key | `product-knowledge/<project>/knowledge.md` (BUILD, UPDATE); a short answer (ASK) | The knowledge file; the repo's CLAUDE.md, docs and code (BUILD); the ticket's artifacts and diff (UPDATE) |
 

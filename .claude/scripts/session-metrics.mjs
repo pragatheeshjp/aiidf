@@ -4,6 +4,7 @@
 //   node .claude/scripts/session-metrics.mjs                 latest session of this workspace
 //   node .claude/scripts/session-metrics.mjs list            recent sessions of this workspace
 //   node .claude/scripts/session-metrics.mjs <id|file.jsonl> [--json]
+//   node .claude/scripts/session-metrics.mjs context <id|file.jsonl> [--json]  what filled the main session's context, by source and over time
 //   node .claude/scripts/session-metrics.mjs ticket <KEY> [--json]   one ticket across all its sessions
 //   node .claude/scripts/session-metrics.mjs summary [--json]        every ticket, agent type and month, from the transcripts
 //     plus artifacts/metrics/sessions.jsonl (saved by the SessionEnd hook, so it outlives deleted transcripts)
@@ -96,6 +97,65 @@ if (arg === 'summary' || arg === 'ticket') {
   console.log(rowS('**Total**', total));
   console.log('\n' + note); if (warn) console.log(warn);
   process.exit(0);
+}
+
+if (arg === 'context') {
+  const want = process.argv.slice(2).filter((a) => !a.startsWith('--'))[1];
+  let cf = want && fs.existsSync(want) ? want : want ? path.join(projDir, want.replace(/\.jsonl$/, '') + '.jsonl') : sessions().find((x) => x.s > 20000)?.p;
+  if (!cf || !fs.existsSync(cf)) { console.error('usage: session-metrics.mjs context <id|file.jsonl> [--json]'); process.exit(2); }
+  const r = contextReport(readLines(cf).filter((e) => !e.isSidechain));
+  if (asJson) console.log(JSON.stringify({ session: path.basename(cf, '.jsonl'), ...r }, null, 2));
+  else {
+    console.log(`# Context of ${path.basename(cf, '.jsonl')}\n`);
+    console.log(`- Start: ${r.start.toLocaleString('en-US')} tokens · peak: ${r.peak.toLocaleString('en-US')} · API calls: ${r.calls} · compactions: ${r.resets}`);
+    console.log(`- Growth after the start, split by source (estimated from the text added between calls):\n`);
+    console.log('| Source | Tokens | Share |\n|---|---:|---:|');
+    for (const [k, v] of r.sources) console.log(`| ${k} | ${Math.round(v / 1000)}k | ${Math.round((100 * v) / r.growth)}% |`);
+    console.log('\n| Time (UTC) | Context |\n|---|---:|');
+    for (const [t, c] of r.timeline) console.log(`| ${t} | ${Math.round(c / 1000)}k |`);
+  }
+  process.exit(0);
+}
+
+// Splits the main session's context growth between API calls over what was added in between (tool results by
+// tool, agent replies, the assistant's own calls and text, reminders), in proportion to the characters added.
+function contextReport(L) {
+  const SKIP = new Set(['prompt_snapshot', 'environment', 'model', 'date', 'credential_org', 'command_permissions', 'session_context', 'auto_mode', 'remote_session_change']);
+  const len = (x) => JSON.stringify(x ?? '').length;
+  const idTool = {}, cat = {}, points = [];
+  let prev = null, bucket = [], lastId = null, start = null, peak = 0, resets = 0;
+  const add = (k, n) => bucket.push([k, n]);
+  const tool = (n) => (n.startsWith('mcp__') ? (/atlassian/i.test(n) ? 'Jira (MCP)' : 'MCP') : n);
+  for (const e of L) {
+    if (e.type === 'system' && e.subtype === 'compact_boundary') resets++;
+    if (e.type === 'assistant' && e.message?.usage) {
+      const u = e.message.usage;
+      const ctx = (u.input_tokens || 0) + (u.cache_read_input_tokens || 0) + (u.cache_creation_input_tokens || 0);
+      if (e.message.id !== lastId) {
+        if (start === null) start = ctx;
+        if (prev !== null) { const d = ctx - prev, tot = bucket.reduce((a, [, n]) => a + n, 0); if (d > 0) for (const [k, n] of tot ? bucket : [['(other)', 1]]) cat[k] = (cat[k] || 0) + (d * n) / (tot || 1); }
+        prev = ctx; bucket = []; lastId = e.message.id; peak = Math.max(peak, ctx); points.push([e.timestamp, ctx]);
+      }
+      for (const b of e.message.content || []) {
+        if (b.type === 'tool_use') { idTool[b.id] = tool(b.name); add(`assistant: ${idTool[b.id]} call`, len(b.input)); }
+        else if (b.type === 'text') add('assistant: text', b.text.length);
+      }
+    } else if (e.type === 'user') {
+      const c = e.message?.content;
+      if (typeof c === 'string') add(/Subagent hand-back|agent-message/.test(c) ? 'agent replies (hand-back)' : 'user and injected text', c.length);
+      else for (const b of c || []) {
+        if (b.type === 'tool_result') add(`result: ${idTool[b.tool_use_id] || '?'}`, len(b.content));
+        else if (b.type === 'text') add(/Base directory for this skill/.test(b.text) ? 'skill bodies' : 'user and injected text', b.text.length);
+      }
+    } else if (e.type === 'attachment' && !SKIP.has(e.attachment?.type)) {
+      add(e.attachment?.type === 'queued_command' ? 'agent replies (task notification)' : `reminders: ${e.attachment?.type}`, len(e.attachment));
+    }
+  }
+  const growth = Object.values(cat).reduce((a, b) => a + b, 0) || 1;
+  const sources = Object.entries(cat).filter(([, v]) => v >= growth * 0.01).sort((a, b) => b[1] - a[1]);
+  const step = Math.max(1, Math.ceil(points.length / 10));
+  const timeline = points.filter((_, i) => i % step === 0 || i === points.length - 1).map(([t, c]) => [String(t).slice(11, 16), c]);
+  return { start: start ?? 0, peak, calls: points.length, resets, growth: Math.round(growth), sources: sources.map(([k, v]) => [k, Math.round(v)]), timeline };
 }
 
 let file = arg;
