@@ -24,6 +24,9 @@ flowchart TD
 The review runs when a pull request is **opened, reopened or marked ready**. It does not run again on
 new commits. Draft pull requests, pull requests from bots (such as Dependabot) and pull requests from forks are skipped.
 
+When it runs again, it does not repeat its earlier comments. The summary lists the earlier findings that are still
+in the code.
+
 ## 2. What was added
 
 | File or folder | Purpose |
@@ -102,7 +105,8 @@ file show how. The branch must be pushed first.
 ## 7. Safety
 
 - Pull request text is treated as data, not as instructions.
-- Instruction files added by the pull request do not steer its review.
+- Instruction files changed or added by the pull request do not steer its review. Your project's own
+  `CLAUDE.md` and `AGENTS.md` files, including those in subfolders, are taken from the target branch.
 - Reviewers can only read. Only the coordinator posts comments.
 - The review can use only the tools listed in the workflow; anything else is refused.
 - Pull requests from forks never receive the API key.

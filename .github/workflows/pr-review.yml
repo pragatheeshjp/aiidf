@@ -38,11 +38,41 @@ jobs:
           persist-credentials: false
 
       # The PR must not steer its own review. The action restores the root .claude/, .mcp.json and CLAUDE.md
-      # from the base branch; this removes the nested ones it does not cover. They stay visible in the diff.
+      # from the base branch. It does not cover nested ones, so the next three steps replace the PR's copies
+      # with the base branch's. The PR's changes to them stay visible in the diff.
       - name: Remove nested agent instructions from the PR branch
         run: |
-          find . -mindepth 2 -type f \( -name CLAUDE.md -o -name CLAUDE.local.md -o -name AGENTS.md \) -not -path './.git/*' -delete
-          find . -mindepth 2 -type d -name .claude -not -path './.git/*' -prune -exec rm -rf {} +
+          find . -mindepth 2 \( -type f -o -type l \) \( -name CLAUDE.md -o -name CLAUDE.local.md -o -name AGENTS.md \) -not -path './.git/*' -delete
+          find . -mindepth 2 -name .claude -not -path './.git/*' -prune -exec rm -rf {} +
+
+      - name: Get the project instructions from the base branch
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: .base-instructions
+          persist-credentials: false
+          sparse-checkout: |
+            CLAUDE.md
+            AGENTS.md
+          sparse-checkout-cone-mode: false
+
+      - name: Restore the nested project instructions
+        run: |
+          root="$(pwd -P)"
+          cd .base-instructions
+          find . -mindepth 2 -type f \( -name CLAUDE.md -o -name AGENTS.md \) -not -path './.git/*' -not -path '*/.claude/*' -print0 |
+            while IFS= read -r -d '' file; do
+              dir="$root/$(dirname "${file#./}")"
+              # Never write through a symlink the PR put in the way.
+              if [ "$(realpath -m "$dir")" != "$dir" ] || ! mkdir -p "$dir"; then
+                echo "Skipped ${file#./}: its folder is not a plain folder in the PR"
+                continue
+              fi
+              cp "$file" "$dir/"
+              echo "Restored ${file#./}"
+            done
+          cd "$root"
+          rm -rf .base-instructions
 
       - name: Get the review agents and standards
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -64,6 +94,19 @@ jobs:
           cp .aiidf/.github/pr-review/agents/*.md "$HOME/.claude/agents/"
           mkdir -p "$HOME/.claude/pr-review"
           cp .aiidf/.github/pr-review/read-only-bash.mjs "$HOME/.claude/pr-review/"
+
+      # Reopening or re-marking a PR runs the review again. Only the review bot's own comments are collected.
+      - name: Get the earlier review findings
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          bot='select(.user.login == "claude[bot]" or .user.login == "github-actions[bot]") | select(.body | test("\\[(BLOCKER|MAJOR|MINOR|NIT)\\]"))'
+          for source in "pulls/$PR/comments" "issues/$PR/comments"; do
+            gh api "repos/$REPO/$source" --paginate --jq ".[] | $bot | {path, line: (.line // .original_line), body}"
+          done > .aiidf/earlier-findings.jsonl
+          echo "Earlier review comments: $(wc -l < .aiidf/earlier-findings.jsonl)"
 
       - name: Run the review
         uses: anthropics/claude-code-action@bbf0250c9672175517039bce8e01e0ec1dfc7b23 # v1.0.298
