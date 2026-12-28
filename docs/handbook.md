@@ -41,7 +41,7 @@ The framework exists once and applies to every project. It only applies when Cla
 | Start | `/eng-start PROJ-123 shop` | Reads the Jira ticket, asks the open questions, writes `artifacts/PROJ-123/plan.md` (criteria, approach, changes, tests), sets the risk level | Answer questions; **approve the plan** |
 | Deliver an epic | `/eng-start PROJ-100 shop` (Jira type Epic, or `--epic` with manual text) | One epic plan for all stories (`epic-plan.md`), one batch of questions, one approval; then the stories one at a time on one `epic/` branch: a developer agent implements, reviewers review the story's diff until it passes (max 3 rounds), commit and push; then a cross-story review, knowledge update and **one PR for the epic** (a story PR only for a HIGH story the tech lead wants alone, a migration, more than 800 changed lines, or on request) | Answer the questions; **approve** the epic plan (any HIGH story: `approve by <tech lead>`); answer escalations; merge the epic PR |
 | Build | `/eng-implement` | Branch in the project, tests first, smallest change per slice, lint/typecheck/tests, commits with the key | Approve commits; steer |
-| Review | `/eng-review` | One code-reviewer agent (AC proof, code, security; HIGH adds its security checklist); findings fixed in up to two rounds | Decide on findings |
+| Review | `/eng-review` | Jira re-read, then one code-reviewer agent (Jira traceability: a Jira criterion missing from the plan is a BLOCKER; AC proof, code, security; HIGH adds its security checklist); findings fixed in up to two rounds | Decide on findings |
 | PR | `/eng-pr` | Proposes 0–3 lines for the project's `docs/knowledge.md`, writes the PR with real test evidence and gate status, pushes and opens it after you approve | Approve knowledge lines and title/body; **merge** after review and CI |
 | Small fix | `/eng-quick PROJ-124 shop` | No plan; at most 5 files; no schema, auth, money or CI changes; then review and PR as usual | **Grant quick mode** |
 | Where am I | `/eng-status` | Project, stage, risk, approvals, next step | |
@@ -82,7 +82,7 @@ Agents run in their own context and return a short summary; the detail goes to a
 | Agent | Role | Used by | Model | Writes |
 |---|---|---|---|---|
 | **planner** | Requirements, questions, risk checklist, plan | `/eng-start` | opus | `plan.md` |
-| **code-reviewer** | The one reviewer: AC proof, correctness, security (HIGH checklist for HIGH risk); EPIC mode at the wrap-up | `/eng-review`, epic story loop | opus | `review.md`, `epic-review.md` |
+| **code-reviewer** | The one reviewer: Jira traceability, AC proof, correctness, security (HIGH checklist for HIGH risk); EPIC mode at the wrap-up | `/eng-review`, epic story loop | opus | `review.md`, `epic-review.md` |
 | **bug-analyzer** | Reproduce, root cause, fix proposal | `/eng-start` (bugs) | opus | `bug-analysis.md` |
 | developer | Implements a large independent slice | on request | sonnet | code |
 | requirement-analyst | Refines an unclear story before planning | backlog refinement | sonnet | `requirements.md` |

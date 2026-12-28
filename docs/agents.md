@@ -7,7 +7,7 @@ Eight specialised agents in `.claude/agents/`. Each runs in its own context wind
 | Agent | Responsibility | Called by | Model | Tools | Skills |
 |---|---|---|---|---|---|
 | **planner** | Acceptance criteria, open questions, risk checklist, plan | `/eng-start` | opus | Read, Glob, Grep, Write | solution-planning |
-| **code-reviewer** | The one reviewer: AC proof, correctness, security (HIGH checklist for HIGH risk); EPIC mode at the epic wrap-up | `/eng-review`, epic story loop | opus | Read, Glob, Grep, Bash, Write | team-code-review |
+| **code-reviewer** | The one reviewer: Jira traceability, AC proof, correctness, security (HIGH checklist for HIGH risk); EPIC mode at the epic wrap-up | `/eng-review`, epic story loop | opus | Read, Glob, Grep, Bash, Write | team-code-review |
 | **bug-analyzer** | Reproduce, root cause, fix proposal, regression test | `/eng-start` on bugfix tickets | opus | Read, Glob, Grep, Bash, Write | bug-fixing |
 | developer | Implements a large slice, or a whole epic story (STORY mode): one unit test per AC, manual checks for the team | `/eng-implement`, epic story loop | sonnet | Read, Glob, Grep, Write, Edit, Bash | testing |
 | requirement-analyst | Refines an unclear story before planning | backlog refinement | sonnet | Read, Glob, Grep, Write | solution-planning |
@@ -24,7 +24,7 @@ planner, code-reviewer, bug-analyzer and developer are the daily flow. The other
 | Agent | Needs as input | Must produce | Context it loads |
 |---|---|---|---|
 | planner | Ticket key, project, type, verbatim ticket text; bug analysis for bugs | `plan.md` from the template; reply with counts and the biggest risk | `docs/` for the area and only the code the plan touches |
-| code-reviewer | Key, project, base (branch or story start SHA), risk level, mode (STORY or EPIC) | `review.md` (EPIC: `epic-review.md`): severity counts, AC proof check, findings with `file:line`, quoted code, concrete failure (security: exploit scenario) and fix; what was not checked | The diff, the plan, the files the diff touches |
+| code-reviewer | Key, project, base (branch or story start SHA), risk level, mode (STORY or EPIC) | `review.md` (EPIC: `epic-review.md`): severity counts, Jira traceability table (J criterion → plan AC → proof), AC proof check, findings with `file:line`, quoted code, concrete failure (security: exploit scenario) and fix; what was not checked | The diff, the plan, `jira-ac-review.md` (Jira re-read by the main session), the files the diff touches |
 | bug-analyzer | Ticket key, project, the report (steps, expected, actual, logs, versions) | `bug-analysis.md`: reproduction, evidence, one-sentence root cause with proof, minimal fix, regression test; or "not reproduced" plus what is missing | The failing path, recent changes to it |
 | developer | Ticket key, project, the slice of the approved plan (STORY mode: epic and story key) | Code and one test per AC (unit; integration on the one setup only when the AC needs the real database), manual checks written for browser journeys, real lint/typecheck/unit/build (and integration) output, files changed | One slice and the files it touches |
 | requirement-analyst | Ticket key, project, verbatim ticket text, type | `requirements.md`: goal, criteria, open questions, conflicts with existing behaviour | Ticket, `docs/`, a light skim of the code |

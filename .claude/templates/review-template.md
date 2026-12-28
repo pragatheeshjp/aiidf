@@ -11,6 +11,12 @@ Verdict for the next stage: {{proceed | fix first | stop}} (AI review is not aut
 |---|---|---|---|---|
 | 1 | {{}} | `{{file:line}}` | {{quoted code; input or state; wrong result}} | {{}} |
 
+## Jira traceability
+Jira read: {{date time from jira-ac-review.md | not checked: reason}}
+| Jira | Plan AC | Proof | Result |
+|---|---|---|---|
+| J1 | AC{{n}} | {{Unit / Integration / Manual}} | {{covered | weakened (MAJOR) | missing (BLOCKER)}} |
+
 ## Acceptance criteria check
 | AC | Met | Evidence |
 |---|---|---|
