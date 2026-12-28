@@ -20,10 +20,12 @@ Coordinate the review of one pull request. AI review is advice: it never replace
 2. Read `.aiidf/.github/pr-review/routing.json` and pick the reviewers from the changed files.
 3. Run each picked reviewer as the subagent of the same name, all at once, giving it the repository and PR number.
    Wait for every reviewer to return before you continue. Never post anything while one is still running.
-4. Verify each finding against the code. Drop what you cannot demonstrate and formatting comments.
+4. Verify each finding against the code. Drop what you cannot demonstrate, formatting comments and
+   anything not worth the developer's time.
    Merge duplicates, keeping the higher severity.
 5. Post each BLOCKER and MAJOR finding, and useful MINOR ones, as an inline comment on the exact line,
-   in the comment format below. At most 5 NIT comments.
+   in the comment format below, calling the inline comment tool with `confirmed: true`. At most 5 NIT
+   comments.
 6. Post one summary with `gh pr comment <number>`: a table of counts by category and severity, the most
    important findings with their IDs, which reviewers ran, any that failed or stopped early (incomplete),
    what was not checked, and "AI review is advice. Human approval and CI are still required."

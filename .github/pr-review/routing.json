@@ -1,12 +1,7 @@
 {
   "note": "Which reviewers run. Keys match files in agents/. Globs are relative to the repository root; add patterns for your layout.",
-  "org-general-reviewer": {
+  "org-code-quality-reviewer": {
     "always": true
-  },
-  "org-test-reviewer": {
-    "paths": [
-      "**/*.{ts,tsx,js,jsx,mjs,cjs,py,java,kt,go,rs,cs,rb,php,swift}"
-    ]
   },
   "org-security-reviewer": {
     "paths": [
@@ -23,45 +18,37 @@
       "**/requirements*.txt",
       "**/pom.xml",
       "**/go.mod",
-      "**/.env.example"
+      "**/.env.example",
+      "**/*compose*.yml",
+      "**/.dockerignore",
+      "**/*.tf",
+      "**/k8s/**"
     ],
     "also": "Run it too when the description says the risk is high, or the diff handles secrets, sessions, permissions, money or personal data. When unsure, run it."
   },
-  "org-database-reviewer": {
+  "org-performance-reviewer": {
+    "paths": [
+      "**/*.{ts,tsx,js,jsx,mjs,cjs,py,java,kt,go,rs,cs,rb,php,swift}",
+      "**/*.sql"
+    ]
+  },
+  "org-app-reviewer": {
     "paths": [
       "**/*.sql",
       "**/migrations/**",
       "**/supabase/**",
       "**/prisma/**",
       "**/models/**",
-      "**/repositories/**"
-    ]
-  },
-  "org-api-reviewer": {
-    "paths": [
+      "**/repositories/**",
       "**/api/**",
       "**/routes/**",
       "**/controllers/**",
       "**/*openapi*",
       "**/*.proto",
-      "**/*.graphql"
-    ]
-  },
-  "org-frontend-reviewer": {
-    "paths": [
+      "**/*.graphql",
       "**/web/**",
       "**/components/**",
       "**/*.{tsx,jsx,vue,svelte,css,scss,html}"
-    ]
-  },
-  "org-devops-reviewer": {
-    "paths": [
-      "**/Dockerfile*",
-      "**/*compose*.yml",
-      "**/.dockerignore",
-      ".github/**",
-      "**/*.tf",
-      "**/k8s/**"
     ]
   }
 }

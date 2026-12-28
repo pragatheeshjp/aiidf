@@ -10,7 +10,7 @@ Shared rules for developers stay in `.claude/rules/` and `docs/coding-standards.
   and the `read-only-bash.mjs` hook (copy both from `TEMPLATE.md`).
 - Headings in this order: Purpose, Standards to read, Responsibilities, Review rules, Severity classification, Expected output.
 - The last three are identical in every agent. Edit them in `TEMPLATE.md`, then run the check with `--fix`.
-- One concern per agent, stack-neutral wording, under 5,000 bytes.
+- One clear area per agent, short checks in our own words, stack-neutral, under 5,000 bytes.
 
 ## Change or add an agent
 

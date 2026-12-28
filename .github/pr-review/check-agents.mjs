@@ -31,6 +31,7 @@ for (const name of names) {
   const value = (k) => fm.match(new RegExp(`^${k}: *(.*)$`, "m"))?.[1].trim();
   if (value("name") !== name) err("name must equal the file name");
   if (!value("description")) err("missing description");
+  else if (/^[^"'].*(: | #)/.test(value("description"))) err("description has ': ' or ' #', which breaks YAML; reword it");
   if (!MODELS.includes(value("model"))) err(`model must be one of ${MODELS.join(", ")}`);
   const block = fm.match(/^tools:\n((?: +- .+\n?)+)/m)?.[1] ?? "";
   const tools = [...block.matchAll(/^ +- (.+)$/gm)].map((m) => m[1].trim());

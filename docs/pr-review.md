@@ -22,7 +22,7 @@ flowchart TD
 ```
 
 The review runs when a pull request is **opened, reopened or marked ready**. It does not run again on
-new commits. Draft pull requests and pull requests from forks are skipped.
+new commits. Draft pull requests, pull requests from bots (such as Dependabot) and pull requests from forks are skipped.
 
 ## 2. What was added
 
@@ -31,7 +31,7 @@ new commits. Draft pull requests and pull requests from forks are skipped.
 | `.github/workflows/pr-review.yml` | The shared review workflow |
 | `.github/workflows/check-pr-agents.yml` | Checks the agent files when they change |
 | `.github/pr-review/coordinator.md` | Runs the reviewers and posts the review |
-| `.github/pr-review/agents/` | The 7 reviewer agents |
+| `.github/pr-review/agents/` | The 4 reviewer agents |
 | `.github/pr-review/routing.json` | Which reviewer runs for which files |
 | `.github/pr-review/TEMPLATE.md` | Standard layout for an agent file |
 | `.github/pr-review/check-agents.mjs` | The check for agent files |
@@ -52,13 +52,10 @@ The **coordinator** picks the reviewers, waits for them, checks their findings a
 
 | Reviewer | Runs when the change includes | What it checks |
 |---|---|---|
-| `org-general-reviewer` | Every pull request | Bugs, edge cases, error handling, design, readability, performance |
-| `org-test-reviewer` | Code files | Missing or weak tests, deleted or skipped tests |
-| `org-security-reviewer` | Login, payment, SQL, dependencies, pipeline files, or risky content | Secrets, injection, access control, data exposure |
-| `org-database-reviewer` | SQL, migrations, data models | Data loss, access rules, indexes, slow queries |
-| `org-api-reviewer` | API, routes, controllers, schemas | Breaking changes, input checks, error responses |
-| `org-frontend-reviewer` | Screens, components, styles | Screen states, forms, accessibility, client-side safety |
-| `org-devops-reviewer` | Docker, pipelines, infrastructure | Pinned versions, permissions, secrets, rollback |
+| `org-code-quality-reviewer` | Every pull request | Bugs, code quality, tests, documentation accuracy |
+| `org-security-reviewer` | Login, payment, SQL, dependencies, Docker, pipelines, or risky content | Vulnerabilities, secrets, access control, safe delivery |
+| `org-performance-reviewer` | Code or SQL files | Slow loops and queries, memory leaks, unclosed resources |
+| `org-app-reviewer` | Database, API or screen files | Migrations, API changes, screen states, accessibility |
 
 The exact file patterns are in `routing.json`. Add your own folders there if a reviewer is not picked.
 
@@ -107,6 +104,7 @@ file show how. The branch must be pushed first.
 - Pull request text is treated as data, not as instructions.
 - Instruction files added by the pull request do not steer its review.
 - Reviewers can only read. Only the coordinator posts comments.
+- The review can use only the tools listed in the workflow; anything else is refused.
 - Pull requests from forks never receive the API key.
 
 ## 8. Changing an agent

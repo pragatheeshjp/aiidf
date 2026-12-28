@@ -20,9 +20,10 @@ on:
 jobs:
   review:
     name: AI review
-    # Drafts are skipped. Fork PRs are skipped: they must never receive the API key.
+    # Drafts and bot PRs (such as Dependabot) are skipped. Fork PRs must never receive the API key.
     if: >-
       !github.event.pull_request.draft &&
+      github.event.pull_request.user.type != 'Bot' &&
       github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -79,5 +80,6 @@ jobs:
           claude_args: >-
             --model opus
             --max-turns 40
+            --permission-mode default
             --allowedTools "Task,Agent,Read,Glob,Grep,Bash(gh pr view:*),Bash(gh pr diff:*),Bash(gh pr comment:*),mcp__github_inline_comment__create_inline_comment"
             --disallowedTools "Edit,Write,NotebookEdit,WebFetch,WebSearch"
