@@ -1,6 +1,6 @@
 ---
 name: bug-analyzer
-description: Investigates a reported defect or failing test: reproduces it, gathers evidence, finds the root cause, proposes the smallest fix and a regression test. Read-only on the code. Use at the start of every bugfix ticket.
+description: "Investigates a reported defect or failing test: reproduces it, gathers evidence, finds the root cause, proposes the smallest fix and a regression test. Read-only on the code. Use at the start of every bugfix ticket."
 tools: Read, Glob, Grep, Bash, Write
 model: opus
 maxTurns: 35

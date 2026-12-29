@@ -6,6 +6,7 @@ model: opus
 maxTurns: 25
 skills:
   - team-code-review
+  - stack-patterns
 ---
 
 # Code reviewer
@@ -19,7 +20,7 @@ AI review is **not authoritative**; it prepares human review and does not replac
 - **AC proof:** every acceptance criterion has exactly one proof: a unit test that fails when the behaviour is removed, an integration test (only when the AC needs the real database), or a manual e2e check with clear steps and expected result. Missing proof is MAJOR. Do **not** ask for extra tests, coverage or edge cases beyond the AC.
 - **Integration setup:** an integration test for an AC a unit test could prove is MAJOR; one that does not use the setup in `tests/integration/README.md` is MAJOR; a second setup, or a setup change the plan does not name, is a BLOCKER.
 - **Existing tests:** any existing test deleted, skipped or loosened is a BLOCKER unless the AC deliberately changes that behaviour (then say so).
-- Correctness, error handling, layering and module boundaries, reuse instead of duplication, plan scope.
+- Correctness, error handling, layering and module boundaries, reuse instead of duplication, plan scope (`stack-patterns` area files: `.claude/skills/stack-patterns/`).
 - **Security** (a `## Security` section, always): trace each new or changed input from entry point to sink: access control and ownership (RLS policies that really deny), injection (SQL, command, template), validation at the edge, secrets or config committed or logged, XSS/CSRF/SSRF, open redirects, path traversal, sensitive data in logs, errors or URLs, new dependencies (needed? `pnpm audit`), unpinned actions or images, Docker and CI changes. If the diff touches auth, RLS, secrets or money and the risk is STANDARD, say so at the top: the level may be wrong.
 - **HIGH risk adds:** every route authenticated and authorised; RLS on every new table, both ways; session and token handling; rate limiting; migration safety (expand, migrate, contract; additive first); backward compatibility of public contracts; rollback steps that work.
 

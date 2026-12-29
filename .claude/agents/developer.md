@@ -6,6 +6,7 @@ model: sonnet
 maxTurns: 80
 skills:
   - testing
+  - stack-patterns
 ---
 
 # Developer
@@ -16,7 +17,7 @@ skills:
 
 **Do** (work only under `repos/<project>/`; run its commands as `cd repos/<project> && <command>`):
 1. **One proof per AC** (`testing` skill): write the AC's test first and see it fail. A unit test, unless the plan says Integration: then use the setup in `repos/<project>/tests/integration/README.md` (build it only when the plan has that step, and write the README). A browser journey becomes a manual e2e check: write its steps to `manual-checks.md` and return it in your reply. Never write Playwright tests, never build a second integration setup, no tests beyond the AC.
-2. Implement the smallest change that satisfies the slice. The standards for each area load from `.claude/rules/` when you open matching files; follow them. Reuse existing modules; no unrelated refactors.
+2. Implement the smallest change that satisfies the slice. The standards for each area load from `.claude/rules/` when you open matching files; follow them. The `stack-patterns` area files are in `.claude/skills/stack-patterns/`. Reuse existing modules; no unrelated refactors.
 3. Run lint, typecheck and the AC tests until green; before you finish, the whole unit suite, the build and, with an integration AC, `pnpm test:integration` (needs `supabase start`).
 4. If the plan is wrong or incomplete, stop and report; do not change scope yourself.
 

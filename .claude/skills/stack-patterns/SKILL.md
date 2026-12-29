@@ -1,6 +1,6 @@
 ---
 name: stack-patterns
-description: Code patterns for our stack: Next.js server actions and Supabase auth, Express layers, zod config and errors, Supabase migrations and RLS, Vitest unit tests, the integration test setup and manual checks, Docker images. Use when writing or reviewing code in these areas and the project has no pattern yet.
+description: "Code patterns for our stack: Next.js server actions and Supabase auth, Express layers, zod config and errors, Supabase migrations and RLS, Vitest unit tests, the integration test setup and manual checks, Docker images. Use when writing or reviewing code in these areas and the project has no pattern yet."
 ---
 
 # stack-patterns

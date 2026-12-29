@@ -6,12 +6,12 @@ Eight specialised agents in `.claude/agents/`. Each runs in its own context wind
 
 | Agent | Responsibility | Called by | Model | Tools | Skills |
 |---|---|---|---|---|---|
-| **planner** | Acceptance criteria, open questions, risk checklist, plan | `/eng-start` | opus | Read, Glob, Grep, Write | solution-planning |
-| **code-reviewer** | The one reviewer: Jira traceability, AC proof, correctness, security (HIGH checklist for HIGH risk); EPIC mode at the epic wrap-up | `/eng-review`, epic story loop | opus | Read, Glob, Grep, Bash, Write | team-code-review |
+| **planner** | Acceptance criteria, open questions, risk checklist, plan | `/eng-start` | opus | Read, Glob, Grep, Write | solution-planning, technical-design |
+| **code-reviewer** | The one reviewer: Jira traceability, AC proof, correctness, security (HIGH checklist for HIGH risk); EPIC mode at the epic wrap-up | `/eng-review`, epic story loop | opus | Read, Glob, Grep, Bash, Write | team-code-review, stack-patterns |
 | **bug-analyzer** | Reproduce, root cause, fix proposal, regression test | `/eng-start` on bugfix tickets | opus | Read, Glob, Grep, Bash, Write | bug-fixing |
-| developer | Implements a large slice, or a whole epic story (STORY mode): one unit test per AC, manual checks for the team | `/eng-implement`, epic story loop | sonnet | Read, Glob, Grep, Write, Edit, Bash | testing |
+| developer | Implements a large slice, or a whole epic story (STORY mode): one unit test per AC, manual checks for the team | `/eng-implement`, epic story loop | sonnet | Read, Glob, Grep, Write, Edit, Bash | testing, stack-patterns |
 | requirement-analyst | Refines an unclear story before planning | backlog refinement | sonnet | Read, Glob, Grep, Write | solution-planning |
-| documentation-agent | TSDoc, README, OpenAPI, ADRs, `docs/`; EPIC-REPORT mode: an epic's report, Jira drafts and PR body | on request; epic wrap-up | sonnet | Read, Glob, Grep, Bash, Write, Edit | documentation-generation |
+| documentation-agent | TSDoc, README, OpenAPI, ADRs, `docs/`; EPIC-REPORT mode: an epic's report, Jira drafts and PR body | on request; epic wrap-up | sonnet | Read, Glob, Grep, Bash, Write, Edit | documentation-generation, jira-update |
 | release-agent | Release readiness, version proposal, release notes | before a release | sonnet | Read, Glob, Grep, Bash, Write | pr-preparation |
 | knowledge-keeper | Builds, updates, refreshes and answers from `product-knowledge/<project>/knowledge.md`; the only agent that may open it | `/eng-ask`, `/eng-pr` | opus for BUILD, sonnet for UPDATE, REFRESH and ASK | Read, Glob, Grep, Bash, Write, Edit | (own steps) |
 

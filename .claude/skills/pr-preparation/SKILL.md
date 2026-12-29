@@ -1,6 +1,6 @@
 ---
 name: pr-preparation
-description: Prepare a pull request: verify gates and evidence, write the commit message and PR description from the diff and ticket, and open the PR only with the developer's approval. Use when implementation, tests and review are done.
+description: "Prepare a pull request: verify gates and evidence, write the commit message and PR description from the diff and ticket, and open the PR only with the developer's approval. Use when implementation, tests and review are done."
 ---
 
 # pr-preparation

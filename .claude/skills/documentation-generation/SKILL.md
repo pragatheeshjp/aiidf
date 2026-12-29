@@ -1,6 +1,6 @@
 ---
 name: documentation-generation
-description: Create or update documentation from the diff and the ticket: TSDoc for public APIs, README, OpenAPI, ADRs and pages under docs/ with owner and last-verified date. Use when a change alters behaviour, a contract, the schema or setup.
+description: "Create or update documentation from the diff and the ticket: TSDoc for public APIs, README, OpenAPI, ADRs and pages under docs/ with owner and last-verified date. Use when a change alters behaviour, a contract, the schema or setup."
 ---
 
 # documentation-generation

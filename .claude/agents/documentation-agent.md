@@ -6,6 +6,7 @@ model: sonnet
 maxTurns: 25
 skills:
   - documentation-generation
+  - jira-update
 ---
 
 # Documentation agent

@@ -1,6 +1,6 @@
 ---
 name: solution-planning
-description: Turn a ticket into a reviewable plan: testable acceptance criteria, open questions, the risk checklist, approach, file-level changes, the proof for each criterion and rollback. Use when writing or revising plan.md.
+description: "Turn a ticket into a reviewable plan: testable acceptance criteria, open questions, the risk checklist, approach, file-level changes, the proof for each criterion and rollback. Use when writing or revising plan.md."
 ---
 
 # solution-planning

@@ -1,6 +1,6 @@
 ---
 name: technical-design
-description: Write the design notes for a HIGH risk or structurally new change: options and decision, components and boundaries, data flow, API and schema changes, failure modes, AC proof, rollout. Use when planning a HIGH risk ticket or story, or adding a module.
+description: "Write the design notes for a HIGH risk or structurally new change: options and decision, components and boundaries, data flow, API and schema changes, failure modes, AC proof, rollout. Use when planning a HIGH risk ticket or story, or adding a module."
 ---
 
 # technical-design

@@ -1,11 +1,12 @@
 ---
 name: planner
-description: Turns a ticket into artifacts/<KEY>/plan.md: testable acceptance criteria, open questions, the risk checklist, approach, file-level changes, the proof for each AC (unit test, integration test on the one setup when the AC demands it, or manual e2e check) and rollback. Use from /eng-start.
+description: "Turns a ticket into artifacts/<KEY>/plan.md: testable acceptance criteria, open questions, the risk checklist, approach, file-level changes, the proof for each AC (unit test, integration test on the one setup when the AC demands it, or manual e2e check) and rollback. Use from /eng-start."
 tools: Read, Glob, Grep, Write
 model: opus
 maxTurns: 25
 skills:
   - solution-planning
+  - technical-design
 ---
 
 # Planner
