@@ -6,6 +6,7 @@
 - **Knowledge first.** Before assuming how a product works, read its `CLAUDE.md`, `repos/<project>/docs/knowledge.md` (glossary, pitfalls, decisions), the relevant `docs/` pages and the code. If it is not there, say so instead of guessing.
 - **Standards** for each area are in `.claude/rules/` and load automatically when you read or edit matching files; follow them.
 - **Running things.** Project commands as `cd repos/<project> && <command>`; git as `git -C repos/<project> ...`.
+- **Partial agent output.** An agent that stops at its turn limit has not finished. Resume it once; if it is still partial, stop and ask the developer. A partial review is never a pass.
 - Search before reading. Read only what you need. Do not read lockfiles, `dist/`, `.next/`, `node_modules/` or generated code.
 - Tests first for new behaviour and every bug fix. Iterate with the affected tests; run the full suite before review.
 - Keep diffs small and focused. No unrelated refactors. A material scope change means a revised plan and a new approval.

@@ -23,7 +23,7 @@ Branch `epic/<EPIC>-<short-desc>` off `main`, once. For each story not `passed`,
 5. Commit `<type>(<STORY>): ...`, push the epic branch (`-u origin`), `story-pass <STORY> --sha <last commit>`. List its pending manual checks (id, kind, steps file). Results: `manual-result`; a failed check reopens the story (B1).
 6. **Story PR only if:** HIGH and the tech lead wants it, a migration, a diff over `storyPrChangedLines`, or the developer asks.
 7. Plan proved wrong (or a Jira criterion missing from it): the planner revises that story, `story-replan <STORY>`, the developer types approve.
-**Blocked story** (a question or the round limit): `story-park <STORY> --reason "..."` stashes its work; go on with stories that do not need it. When none can start, ask all the parked questions at once. After the answer, `story-start` it again (restores the work).
+**Blocked story** (a question, the round limit, or an agent still partial after one resume): `story-park <STORY> --reason "..."` stashes its work; go on with stories that do not need it. When none can start, ask all the parked questions at once. After the answer, `story-start` it again (restores the work).
 Stop only when no story can start, and for a hook block or a plan change. Between stories one line: story, rounds, gates, commit. Without the runner: every `clearEveryStories` passed stories, recommend `/clear` then `/eng-implement`; after the last, `/clear` then `/eng-review` (state is on disk).
 
 ## C. Wrap-up and one PR (/eng-review, /eng-pr; all stories passed)
