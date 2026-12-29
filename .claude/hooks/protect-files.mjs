@@ -2,7 +2,7 @@
 // PreToolUse hook (matcher: Read|Edit|Write).
 // Blocks access to secrets and edits to protected files. Exit code 2 = block, stderr is shown to Claude.
 import { readFileSync, appendFileSync } from "node:fs";
-import { join, resolve, dirname } from "node:path";
+import { join, resolve, dirname, relative, isAbsolute, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
 function readInput() {
@@ -56,7 +56,13 @@ const writeRules = [
 
 // Product knowledge stays out of every context except the knowledge-keeper agent's (used by /eng-ask and /eng-pr).
 const knowledgeRule = [/(^|\/)product-knowledge(\/|$)/.test(p) && !/(^|\/)product-knowledge\/README\.md$/.test(p) && input.agent_type !== "knowledge-keeper", "the product knowledge base (use /eng-ask <project> <question>; only the knowledge-keeper agent opens it)"];
-const rules = [knowledgeRule, ...(isWrite ? [...secretRules, ...writeRules] : secretRules)];
+// Report-only agents write their reports under artifacts/ and nowhere else (the reviewer must not change what it judges).
+const REPORT_AGENTS = ["planner", "requirement-analyst", "code-reviewer", "bug-analyzer", "release-agent"];
+const root = process.env.CLAUDE_PROJECT_DIR || resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
+const fromArtifacts = relative(resolve(root, "artifacts"), resolve(input.cwd || root, rawPath));
+const outsideArtifacts = fromArtifacts === "" || fromArtifacts === ".." || fromArtifacts.startsWith(`..${sep}`) || isAbsolute(fromArtifacts);
+const reportRule = [REPORT_AGENTS.includes(input.agent_type) && outsideArtifacts, `files outside artifacts/ by the ${input.agent_type} agent (it only writes its report)`];
+const rules = [knowledgeRule, ...(isWrite ? [...secretRules, ...writeRules, reportRule] : secretRules)];
 for (const [matched, what] of rules) {
   if (matched) {
     logBlock(`${tool}: ${what}`, rawPath);

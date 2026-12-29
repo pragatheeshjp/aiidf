@@ -316,6 +316,21 @@ spawnSync("node", [join(T, ".claude", "scripts", "epic-metrics.mjs"), "EPIC-2", 
 expect("epic metrics written", existsSync(join(T, "artifacts", "EPIC-2", "epic-metrics.md")), true);
 expect("epic metrics refuses a non-epic", spawnSync("node", [join(T, ".claude", "scripts", "epic-metrics.mjs"), "PROJ-1"], { encoding: "utf8" }).status, 2);
 
+// ---- report-only agents write under artifacts/ and nowhere else ----
+const by = (agent, file, want, tool = "Write") => expect(`${agent ?? "main session"} ${tool} ${file}`, hook("protect-files.mjs", { tool_name: tool, cwd: T, agent_type: agent, tool_input: { file_path: join(T, file) } }), want);
+for (const a of ["planner", "requirement-analyst", "code-reviewer", "bug-analyzer", "release-agent"]) {
+  by(a, "artifacts/PROJ-1/review.md", 0);
+  by(a, "repos/shop/src/a.ts", 2);
+  by(a, "repos/shop/src/a.ts", 2, "Edit");
+  by(a, "repos/shop/src/a.ts", 0, "Read");
+}
+by("code-reviewer", ".claude/rules/security.md", 2);
+by("code-reviewer", "artifacts/../repos/shop/src/a.ts", 2);
+by("code-reviewer", "artifacts-old/x.md", 2);
+by("code-reviewer", "artifacts/PROJ-1/state.json", 2);
+expect("relative report path is allowed", hook("protect-files.mjs", { tool_name: "Write", cwd: T, agent_type: "planner", tool_input: { file_path: "artifacts/PROJ-1/plan.md" } }), 0);
+for (const a of [undefined, "developer", "documentation-agent"]) by(a, "repos/shop/src/a.ts", 0);
+
 // ---- product knowledge: only the knowledge-keeper agent opens it ----
 const kbFile = join(T, "product-knowledge", "shop", "knowledge.md");
 const kb = (tool, extra, want, label) => expect(`knowledge ${label}`, hook("protect-files.mjs", { tool_name: tool, cwd: T, ...extra }), want);

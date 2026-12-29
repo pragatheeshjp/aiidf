@@ -47,7 +47,7 @@ Agents receive only the key, the project and a few parameters; they read artifac
 | Jira: create, edit, link, delete, worklog | Nobody | `jira-guard.mjs` on every Atlassian server name, plus deny rules |
 | Record a manual check result | Main session, only from the developer's report | `manual-result` is an "ask" permission and needs `--by` |
 | Merge, tag, release, deploy | Humans only | Deny rules and hook |
-Reviewers are read-only by instruction and permission rules, not by tool restriction (they need Bash for git and Write for their report). **UNVERIFIED:** that an explicit `tools:` list also keeps MCP tools away from an agent.
+planner, requirement-analyst, code-reviewer, bug-analyzer and release-agent can use Edit and Write only under `artifacts/` (`protect-files.mjs`, by `agent_type`). Their Bash use is still limited by instruction and permission rules only (they need it for git and tests), so it is not a full read-only guarantee. **UNVERIFIED:** that an explicit `tools:` list also keeps MCP tools away from an agent.
 
 ## 4. Sequential and parallel work
 
