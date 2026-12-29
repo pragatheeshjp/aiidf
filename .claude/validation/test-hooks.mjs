@@ -320,6 +320,64 @@ const cr = JSON.parse(spawnSync("node", [join(ROOT, ".claude", "scripts", "sessi
 expect("context report start and peak", `${cr.start}/${cr.peak}`, "50000/60000");
 expect("context growth goes to the Bash result", cr.sources?.[0]?.[0], "result: Bash");
 
+// ---- context guard: runner sessions end at the soft limit after a story passes, and at the hard limit anywhere ----
+const ctxTr = (name, ctx) => {
+  const f = join(T, name);
+  writeFileSync(f, [JSON.stringify({ type: "assistant", message: { usage: { input_tokens: 10, cache_read_input_tokens: ctx - 10, cache_creation_input_tokens: 0 } } }),
+    JSON.stringify({ type: "assistant", isSidechain: true, message: { usage: { input_tokens: 900000 } } })].join("\n") + "\n");
+  return f;
+};
+const guard = (sid, tr, tool, cmd, runner) => spawnSync("node", [join(T, ".claude", "hooks", "context-guard.mjs")], {
+  input: JSON.stringify({ session_id: sid, transcript_path: tr, tool_name: tool, tool_input: cmd ? { command: cmd } : {} }),
+  encoding: "utf8", env: { ...process.env, CLAUDE_PROJECT_DIR: T, AIIDF_RUNNER: runner } }).status;
+const PASSCMD = "node .claude/hooks/eng-state.mjs story-pass STORY-7 --sha abc1234";
+const gs = `g${Date.now()}`;
+const [c100, c190, c240] = [ctxTr("c100.jsonl", 100000), ctxTr("c190.jsonl", 190000), ctxTr("c240.jsonl", 240000)];
+expect("guard: low context (subagent usage ignored) passes", guard(`${gs}a`, c100, "Bash", PASSCMD, "EPIC-5"), 0);
+expect("guard: runner, soft limit after story-pass ends the session", guard(`${gs}b`, c190, "Bash", PASSCMD, "EPIC-5"), 2);
+expect("guard: runner, soft limit mid-story continues", guard(`${gs}c`, c190, "Read", "", "EPIC-5"), 0);
+expect("guard: runner, hard limit anywhere ends the session", guard(`${gs}d`, c240, "Read", "", "EPIC-5"), 2);
+expect("guard: runner, hard limit message is throttled", guard(`${gs}d`, c240, "Read", "", "EPIC-5"), 0);
+expect("guard: runner session context recorded", existsSync(join(T, "artifacts", "EPIC-5", "runner", "sessions", `${gs}d.json`)), true);
+expect("guard: interactive, hard limit warns once", guard(`${gs}e`, c240, "Read", "", ""), 2);
+expect("guard: interactive, then silent", guard(`${gs}e`, c240, "Read", "", ""), 0);
+expect("guard: interactive, soft limit after story-pass warns", guard(`${gs}f`, c190, "Bash", PASSCMD, ""), 2);
+expect("guard: no transcript passes", guard(`${gs}h`, join(T, "missing.jsonl"), "Read", "", "EPIC-5"), 0);
+
+// ---- epic runner: chains fresh sessions (a fake claude here) until every story passed, or stops for the developer ----
+cpSync(join(ROOT, ".claude", "scripts"), join(T, ".claude", "scripts"), { recursive: true });
+const fake = join(T, "fake-claude.mjs");
+writeFileSync(fake, `import { spawnSync } from "node:child_process"; import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
+readFileSync(0, "utf8");
+if (process.env.CLAUDECODE || process.env.AIIDF_RUNNER !== "EPIC-7") { console.log(JSON.stringify({ is_error: true, result: "bad env" })); process.exit(1); }
+const es = (...a) => spawnSync(process.execPath, [".claude/hooks/eng-state.mjs", ...a], { encoding: "utf8" });
+const st = JSON.parse(readFileSync("artifacts/EPIC-7/state.json", "utf8"));
+const next = st.stories.find((t) => t.status !== "passed");
+const mode = process.env.FAKE_MODE;
+if (mode === "question") { mkdirSync("artifacts/EPIC-7/runner", { recursive: true }); writeFileSync("artifacts/EPIC-7/runner/question.md", "STORY-71: which date format?\\n"); }
+else if (mode === "pass" && next) { es("story-start", next.key, "--sha", "abc1234"); es("story-review", next.key); es("story-pass", next.key, "--sha", "def5678"); }
+console.log(JSON.stringify({ session_id: "fake" + Date.now(), total_cost_usd: 0.01, num_turns: 3, result: "context restart at 190k", permission_denials: [] }));
+`);
+st("runner epic init", ["init", "EPIC-7", "shop", "--type", "epic"], 0);
+for (const k of ["STORY-71", "STORY-72", "STORY-73"]) st(`runner add ${k}`, ["add-story", k, "--risk", "STANDARD"], 0);
+const runner = (mode, extra = []) => spawnSync("node", [join(T, ".claude", "scripts", "eng-epic-run.mjs"), "EPIC-7", ...extra], {
+  cwd: T, encoding: "utf8", env: { ...process.env, AIIDF_CLAUDE_BIN: fake, FAKE_MODE: mode, CLAUDECODE: "1" } });
+expect("runner refuses an unapproved epic", runner("pass").status, 2);
+writeFileSync(join(T, "artifacts", "EPIC-7", "epic-plan.md"), "# Epic plan\n" + "x".repeat(300));
+st("runner epic planned", ["set-stage", "planned"], 0);
+say("approve");
+expect("runner stops on no progress", runner("idle").status, 5);
+expect("runner stops at the session limit", runner("pass", ["--max-sessions", "1"]).status, 6);
+expect("runner stops for a question", runner("question").status, 3);
+expect("runner refuses while a question is open", runner("pass").status, 3);
+rmSync(join(T, "artifacts", "EPIC-7", "runner", "question.md"));
+const done = runner("pass");
+expect("runner chains sessions until all stories passed", done.status, 0);
+expect("runner ends with RUNNER-END all-passed", /RUNNER-END all-passed/.test(done.stdout), true);
+expect("runner logs one line per session", (readFileSync(join(T, "artifacts", "EPIC-7", "runner", "runner.log"), "utf8").match(/session \d+: passed STORY-7/g) ?? []).length, 3);
+expect("runner after all passed reports all-passed", runner("pass").status, 0);
+expect("runner refuses a bad key", spawnSync("node", [join(T, ".claude", "scripts", "eng-epic-run.mjs"), "bad"], { encoding: "utf8" }).status, 2);
+
 rmSync(T, { recursive: true, force: true });
 for (const f of failures) console.log(`FAIL ${f}`);
 console.log(`${pass} passed, ${failures.length} failed`);
