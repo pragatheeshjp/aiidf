@@ -216,6 +216,49 @@ st("start approved story", ["story-start", "STORY-3", "--sha", "def5678"], 0);
 st("replan story", ["story-replan", "STORY-3"], 0);
 edit("repos/shop/src/e.ts", 2, "(epic, story plan changed) ");
 
+// ---- retry and park ----
+{
+  const repo = join(T, "repos", "shop");
+  const g = (...a) => spawnSync("git", ["-C", repo, "-c", "user.name=t", "-c", "user.email=t@t", ...a], { encoding: "utf8" });
+  g("init", "-q"); g("config", "user.name", "t"); g("config", "user.email", "t@t");
+  g("add", "-A"); g("commit", "-q", "-m", "base");
+  const ep = () => JSON.parse(readFileSync(join(T, "artifacts", "EPIC-9", "state.json"), "utf8"));
+  const s9 = (k) => ep().stories.find((t) => t.key === k);
+  st("epic9 init", ["init", "EPIC-9", "shop", "--type", "epic"], 0);
+  st("add A", ["add-story", "AA-1", "--needs", "none"], 0);
+  st("add B needs A", ["add-story", "AA-2", "--needs", "AA-1"], 0);
+  st("add C independent", ["add-story", "AA-3", "--needs", "none"], 0);
+  st("needs an unknown story", ["add-story", "AA-4", "--needs", "ZZ-1"], 2);
+  writeFileSync(join(T, "artifacts", "EPIC-9", "epic-plan.md"), "# Epic plan\n" + "x".repeat(300));
+  st("epic9 planned", ["set-stage", "planned"], 0);
+  say("approve");
+  st("start A", ["story-start", "AA-1", "--sha", "abc1234"], 0);
+  for (let i = 1; i <= 3; i++) st(`A round ${i}`, ["story-review", "AA-1"], 0);
+  st("A over the limit", ["story-review", "AA-1"], 2);
+  bash("node .claude/hooks/eng-state.mjs story-retry AA-1", 2);
+  say("retry AA-1");
+  st("A reviews again after retry", ["story-review", "AA-1"], 0);
+  expect("rounds are still counted", s9("AA-1").rounds, 4);
+  writeFileSync(join(repo, "src", "a-wip.ts"), "// unfinished A\n");
+  st("park without reason", ["story-park", "AA-1"], 2);
+  st("park A", ["story-park", "AA-1", "--reason", "can users log in by phone?"], 0);
+  expect("parked work is out of the tree", existsSync(join(repo, "src", "a-wip.ts")), false);
+  st("B waits for A", ["story-start", "AA-2", "--sha", "abc1234"], 2);
+  st("C starts while A is parked", ["story-start", "AA-3", "--sha", "abc1234"], 0);
+  st("C review", ["story-review", "AA-3"], 0);
+  st("C pass", ["story-pass", "AA-3", "--sha", "def5678"], 0);
+  st("A comes back", ["story-start", "AA-1", "--sha", "def5678"], 0);
+  expect("parked work is restored", existsSync(join(repo, "src", "a-wip.ts")), true);
+  expect("A now starts at the newer commit", s9("AA-1").startSha, "def5678");
+  st("A review", ["story-review", "AA-1"], 0);
+  st("A pass", ["story-pass", "AA-1", "--sha", "aaa1111"], 0);
+  st("A manual check", ["manual-add", "AA-1", "--kind", "e2e", "--ac", "AC1", "--title", "login works"], 0);
+  st("A manual fail", ["manual-result", "AA-1-M1", "--fail", "--by", "Priya", "--note", "button broken"], 0);
+  st("reopened A starts", ["story-start", "AA-1", "--sha", "aaa1111"], 0);
+  st("reopened A can be reviewed", ["story-review", "AA-1"], 0);
+  st("back to EPIC-1", ["switch", "EPIC-1"], 0);
+}
+
 // ---- split parts and manual checks ----
 st("add split part", ["add-story", "STORY-2.1", "--risk", "STANDARD", "--title", "Export part 1"], 0);
 st("bad part key", ["add-story", "STORY-2.x", "--risk", "STANDARD"], 2);

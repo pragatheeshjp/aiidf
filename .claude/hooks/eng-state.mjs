@@ -18,7 +18,10 @@
 //   node .claude/hooks/eng-state.mjs close [--jira-posted | --no-jira "<reason>"]   (needs artifacts/<KEY>/jira-draft.md otherwise)
 //   node .claude/hooks/eng-state.mjs switch <KEY> | status [KEY] | list
 // Epics (init <EPIC> <project> --type epic): one plan and one approval for all stories, then one story at a time:
-//   add-story <STORY> --risk STANDARD|HIGH [--title "..."]   register a story from epic-plan.md
+//   add-story <STORY> --risk STANDARD|HIGH [--title "..."] [--needs "A,B"|none]   register a story from epic-plan.md
+//   story-park <STORY> --reason "..."      set a blocked story aside (its uncommitted work is stashed) and go on with
+//   stories that do not need it; story-start brings the work back
+//   story-retry <STORY>                    one more set of review rounds (the developer types: retry <STORY>)
 //   story-start <STORY> --sha <commit>    begin a story (edits allowed for it); story-review <STORY>  count a review round
 //   story-pass <STORY> --sha <commit>     review passed and committed; story-replan <STORY>  the story's plan changed
 //   (needs the developer's "approve" again before edits continue)
@@ -33,6 +36,7 @@ import { readFileSync, writeFileSync, existsSync, mkdirSync, readdirSync, rename
 import { join, resolve, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { userInfo } from "node:os";
+import { spawnSync } from "node:child_process";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const cfg = JSON.parse(readFileSync(join(ROOT, ".claude", "config", "framework-config.json"), "utf8"));
@@ -97,6 +101,12 @@ function current() {
   if (!key) fail("no active ticket; run init, quick or switch first");
   return load(key);
 }
+const git = (project, ...a) => spawnSync("git", ["-C", join(REPOS, project), ...a], { encoding: "utf8" });
+const gitOk = (project, ...a) => {
+  const r = git(project, ...a);
+  if (r.status !== 0) fail(`git ${a[0]} failed in repos/${project}: ${(r.stderr || r.error?.message || "").trim()}`);
+  return r.stdout.trim();
+};
 function fresh(key, extra) {
   return { key, type: "feature", mode: "full", stage: "started", status: "open", risk: null, planApproved: false, approvedBy: null, approvedAt: null, createdAt: now(), updatedAt: now(), ...extra };
 }
@@ -233,7 +243,12 @@ switch (cmd) {
     if (!LEVELS.includes(risk)) fail(`unknown risk level "${risk}"`);
     s.stories ??= [];
     if (s.stories.some((t) => t.key === key)) fail(`${key} is already in ${s.key}`);
-    s.stories.push({ key, title: (flag(args, "--title") ?? "").trim(), risk, status: "planned", startSha: null, endSha: null, rounds: 0, needsApproval: !!s.planApproved });
+    // --needs: the stories this one builds on. Not given = unknown, so it waits for any earlier parked story.
+    const given = flag(args, "--needs");
+    const needs = given === undefined ? null : given.trim().toLowerCase() === "none" ? [] : given.split(",").map((x) => x.trim()).filter(Boolean);
+    const unknown = (needs ?? []).filter((n) => !s.stories.some((t) => t.key === n));
+    if (unknown.length) fail(`--needs names stories that are not registered yet: ${unknown.join(", ")} (add stories in delivery order)`);
+    s.stories.push({ needs, key, title: (flag(args, "--title") ?? "").trim(), risk, status: "planned", startSha: null, endSha: null, rounds: 0, needsApproval: !!s.planApproved });
     // The epic's level is its highest story's level; HIGH means the tech lead approves the epic plan.
     s.risk = s.stories.some((t) => t.risk === "HIGH") ? "HIGH" : "STANDARD";
     save(s, "add-story", s.stage);
@@ -243,7 +258,9 @@ switch (cmd) {
   case "story-start":
   case "story-review":
   case "story-pass":
-  case "story-replan": {
+  case "story-replan":
+  case "story-park":
+  case "story-retry": {
     const s = current();
     if (s.mode !== "epic") fail(`${s.key} is not an epic`);
     const t = (s.stories ?? []).find((x) => x.key === args[0]);
@@ -256,19 +273,65 @@ switch (cmd) {
       console.log(`${t.key}: plan changed; edits are blocked until the developer types approve`);
       break;
     }
+    if (cmd === "story-retry") {
+      const max = cfg.epic?.maxReviewRounds ?? 3;
+      if (t.status === "passed" || t.rounds - (t.roundBase ?? 0) < max) fail(`${t.key} has not reached its review round limit; nothing to retry`);
+      t.roundBase = t.rounds;
+      save(s, cmd, from, { story: t.key });
+      console.log(`${t.key}: ${max} more review rounds allowed`);
+      break;
+    }
     if (!s.planApproved) fail(`${s.key}: the epic plan is not approved`);
+    if (cmd === "story-park") {
+      const reason = (flag(args, "--reason") ?? "").trim();
+      if (reason.length < 10) fail('story-park needs --reason "<the question or problem>" (at least 10 characters)');
+      if (s.currentStory !== t.key || !["implementing", "reviewing"].includes(t.status)) fail(`${t.key} is not the story in progress`);
+      // Save the unfinished work, so it cannot end up in the next story's commit.
+      const branch = gitOk(s.project, "branch", "--show-current");
+      let stash = null;
+      if (gitOk(s.project, "status", "--porcelain")) {
+        gitOk(s.project, "stash", "push", "--include-untracked", "-m", `aiidf park ${t.key}`);
+        stash = gitOk(s.project, "rev-parse", "stash@{0}");
+      }
+      if (gitOk(s.project, "status", "--porcelain")) fail(`repos/${s.project} still has uncommitted changes; ${t.key} was not parked`);
+      Object.assign(t, { status: "parked", parked: { reason, branch, stash, at: now() } });
+      Object.assign(s, { currentStory: null, stage: "implementing" });
+      save(s, cmd, from, { story: t.key, stash });
+      console.log(`${t.key}: parked${stash ? " (work saved in a stash)" : ""}; start the next story that does not need it`);
+      break;
+    }
     if (t.needsApproval) fail(`${t.key}: its changed plan is not approved yet; ask the developer to type approve`);
     if (cmd === "story-start") {
       const busy = s.stories.find((x) => x.status === "implementing" || x.status === "reviewing");
       if (busy && busy.key !== t.key) fail(`${busy.key} is still in progress; finish it first (one story at a time)`);
       if (t.status === "passed") fail(`${t.key} has already passed review`);
       if (!/^[0-9a-f]{7,40}$/.test(sha)) fail("story-start needs --sha <the commit the story starts from>");
-      Object.assign(t, { status: "implementing", startSha: t.startSha ?? sha });
+      const at = s.stories.indexOf(t);
+      const waiting = s.stories.filter((x, i) => x.status !== "passed" && x !== t && (t.needs ? t.needs.includes(x.key) : i < at && x.status === "parked"));
+      if (waiting.length) fail(`${t.key} needs ${waiting.map((x) => `${x.key} (${x.status})`).join(", ")} to pass first`);
+      let note = "";
+      const parked = t.parked;
+      if (parked?.stash) {
+        const branch = gitOk(s.project, "branch", "--show-current");
+        if (branch !== parked.branch) fail(`${t.key} was parked on branch ${parked.branch}; switch to it first`);
+        if (gitOk(s.project, "status", "--porcelain")) fail(`repos/${s.project} has uncommitted changes; commit them before ${t.key} comes back`);
+        const r = git(s.project, "stash", "apply", parked.stash);
+        if (r.status !== 0) {
+          if (!git(s.project, "diff", "--name-only", "--diff-filter=U").stdout.trim()) fail(`the saved work of ${t.key} could not be restored: ${r.stderr.trim()}`);
+          note = "; its saved work conflicts with newer commits: resolve the conflicts first";
+        } else note = "; its saved work is restored";
+      }
+      // A parked story has no commits of its own yet: its diff starts at today's commit, not at the old one.
+      Object.assign(t, { status: "implementing", startSha: parked ? sha : (t.startSha ?? sha) });
+      delete t.parked;
       Object.assign(s, { currentStory: t.key, stage: "implementing" });
+      save(s, cmd, from, { story: t.key, sha });
+      console.log(`${t.key}: implementing${note}`);
+      break;
     } else if (cmd === "story-review") {
       if (s.currentStory !== t.key) fail(`${t.key} is not the story in progress`);
       const max = cfg.epic?.maxReviewRounds ?? 3;
-      if (t.rounds >= max) fail(`${t.key}: review round limit (${max}) reached. Stop and ask the developer how to proceed.`);
+      if (t.rounds - (t.roundBase ?? 0) >= max) fail(`${t.key}: review round limit (${max}) reached. Ask the developer; for more rounds they type: retry ${t.key}`);
       Object.assign(t, { status: "reviewing", rounds: t.rounds + 1 });
       s.stage = "reviewing";
     } else {
@@ -316,7 +379,7 @@ switch (cmd) {
     let reopened = "";
     const t = (s.stories ?? []).find((x) => x.key === c.story);
     if (failed && t && t.status === "passed") {
-      Object.assign(t, { status: "reopened" });
+      Object.assign(t, { status: "reopened", roundBase: t.rounds });
       reopened = `; ${t.key} reopened: start it again with story-start to fix it`;
     }
     save(s, "manual-result", s.stage, { story: c.story, check: c.id, result: c.status });
@@ -377,5 +440,5 @@ switch (cmd) {
     break;
   }
   default:
-    fail("usage: eng-state.mjs <init|quick|request-quick|add-story|story-start|story-review|story-pass|story-replan|manual-add|manual-result|promote|set-stage|set-risk|approve-plan|confirm-repro|revoke-plan|switch|close|status|list> ...");
+    fail("usage: eng-state.mjs <init|quick|request-quick|add-story|story-start|story-review|story-pass|story-replan|story-park|story-retry|manual-add|manual-result|promote|set-stage|set-risk|approve-plan|confirm-repro|revoke-plan|switch|close|status|list> ...");
 }

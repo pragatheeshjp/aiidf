@@ -6,6 +6,7 @@
 //   approve                      approves the active ticket's plan (stage "planned")
 //   approve by <name>            the same, recording <name> as approver (required for HIGH: the tech lead)
 //   approve quick <KEY>          grants the pending quick-mode request for that ticket (expires after 30 minutes)
+//   retry <STORY>                more review rounds for an epic story that reached the limit
 //
 // Anything else (questions, requested changes) passes through to Claude unchanged. What this hook prints is added
 // to Claude's context, so Claude can tell the developer what was recorded. It never blocks a prompt.
@@ -18,9 +19,10 @@ let input = {};
 try { input = JSON.parse(readFileSync(0, "utf8")); } catch { process.exit(0); }
 const prompt = String(input.prompt ?? "").trim();
 const m = prompt.match(/^(?:approve\s+quick\s+([A-Z][A-Z0-9]*-\d+(?:-\d+)?(?:\.\d+)?)|approve|approved|approve (?:the )?plan)(?:\s+by\s+(.{2,60}?))?[.!]?$/i);
-if (!m) process.exit(0);
-const quickKey = (m[1] ?? "").toUpperCase();
-const approver = (m[2] ?? "").trim();
+const retry = prompt.match(/^retry\s+([A-Z][A-Z0-9]*-\d+(?:-\d+)?(?:\.\d+)?)[.!]?$/i);
+if (!m && !retry) process.exit(0);
+const quickKey = (m?.[1] ?? "").toUpperCase();
+const approver = (m?.[2] ?? "").trim();
 const QUICK_TTL_MS = 30 * 60 * 1000;
 
 const root = process.env.CLAUDE_PROJECT_DIR || resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
@@ -32,6 +34,11 @@ const REPEAT = "Tell the developer exactly who is recorded as approver, so they 
 // "approve by end of day" names a time, not a person: refuse it rather than record a time as the approver.
 const TIME_RE = /\b(today|tonight|tomorrow|yesterday|eod|eow|eom|noon|midnight|morning|afternoon|evening|later|asap|now|soon|monday|tuesday|wednesday|thursday|friday|saturday|sunday|weekend|next (week|month|sprint)|end of (the )?(day|week|month|sprint))\b|\d/i;
 if (approver && TIME_RE.test(approver)) say(`NOT approved: "${approver}" looks like a time, not a person. Ask the developer to type "approve" or "approve by <name>".`);
+
+if (retry) {
+  const r = run(["story-retry", retry[1].toUpperCase()]);
+  say(r.status === 0 ? `The developer typed "${prompt}": ${r.stdout.trim()}.` : `No retry was recorded: ${r.stderr.trim()}`);
+}
 
 // 1. A pending quick-mode request (written by: eng-state.mjs request-quick <KEY> <project> --reason "...").
 // Only "approve quick <KEY>" grants it, so an old request can never take over the approval of a plan.

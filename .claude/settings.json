@@ -86,6 +86,7 @@
       "Bash(node .claude/hooks/eng-state.mjs story-review *)",
       "Bash(node .claude/hooks/eng-state.mjs story-pass *)",
       "Bash(node .claude/hooks/eng-state.mjs story-replan *)",
+      "Bash(node .claude/hooks/eng-state.mjs story-park *)",
       "Bash(node .claude/hooks/eng-state.mjs manual-add *)",
       "Bash(git -C repos/* push -u origin epic/*)",
       "Bash(git -C repos/* push origin epic/*)",

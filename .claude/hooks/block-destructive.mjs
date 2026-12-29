@@ -57,7 +57,7 @@ const rules = [
   [/\bchmod\s+-R\s+777\b/, "chmod -R 777"],
   // Plan approval and quick-mode consent belong to the developer, who runs them with the ! prefix. Claude may not run
   // them in any form (chained, inside node -e, behind a variable): a permission prompt alone was bypassed that way.
-  [/eng-state[\s\S]*(?<![\w-])(approve-plan|quick)(?![\w-])|(?<![\w-])(approve-plan|quick)(?![\w-])[\s\S]*eng-state/, "plan approval or quick-mode consent: these are the developer's decisions. Show the plan (or run request-quick) and ask the developer to type: approve (HIGH: approve by <tech lead>)"],
+  [/eng-state[\s\S]*(?<![\w-])(approve-plan|quick|story-retry)(?![\w-])|(?<![\w-])(approve-plan|quick|story-retry)(?![\w-])[\s\S]*eng-state/, "plan approval or quick-mode consent: these are the developer's decisions. Show the plan (or run request-quick) and ask the developer to type: approve (HIGH: approve by <tech lead>)"],
   // Faking the typed approval: running the approval hook by hand, or starting a second Claude that types it.
   // Reading or committing the hook file stays allowed.
   [/\b(node|bun|deno)\b[^\n]*approve-prompt|(^|[|;&(]\s*)["']?[^\s"'|;&]*approve-prompt\.mjs/m, "running the approval hook by hand: only the developer's typed message may trigger it"],

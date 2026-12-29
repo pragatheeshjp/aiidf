@@ -16,7 +16,7 @@ Committed in `.claude/settings.json`; personal settings can add to it but cannot
 | Commit, other pushes, open a PR, install packages, call external URLs | **Ask every time** |
 | A Jira comment or status change | **Ask**, after the developer approved the exact text (`jira-guard.mjs` also needs `jira-draft.md`) |
 | Create, edit, link, log work on or delete a Jira issue | **Blocked** by `jira-guard.mjs` on every Atlassian server name, and denied; a split stays in `artifacts/` as part keys |
-| Approve a plan, grant quick mode | **Typed by the developer:** the developer types `approve` (HIGH: `approve by <tech lead>`), or `approve quick <KEY>` for quick mode, in the chat; the `approve-prompt.mjs` hook (UserPromptSubmit) records it with `approvedVia: "prompt"`. A hook blocks Claude from running `approve-plan` or `quick` in any form |
+| Approve a plan, grant quick mode | **Typed by the developer:** the developer types `approve` (HIGH: `approve by <tech lead>`), or `approve quick <KEY>` for quick mode, in the chat (more review rounds for an epic story: `retry <STORY>`); the `approve-prompt.mjs` hook (UserPromptSubmit) records it with `approvedVia: "prompt"`. A hook blocks Claude from running `approve-plan` or `quick` in any form |
 | Close a ticket | **Ask** |
 | Read `.env*`, key and certificate files, `secrets/`, `~/.ssh`, `~/.aws` | **Denied** |
 | `rm -rf`, force-push, push to `main`, `reset --hard`, `clean -f`, destructive SQL | **Denied** |
