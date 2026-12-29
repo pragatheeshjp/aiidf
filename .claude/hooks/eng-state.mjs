@@ -3,7 +3,7 @@
 // Claude is blocked (by hooks) from writing those files directly. `approve-plan` and `quick` are the developer's
 // decisions: block-destructive.mjs stops Claude running them in any form; approve-prompt.mjs runs them when the
 // developer types "approve" (or "approve by <name>") in the chat. They are also "ask" rules as a second layer.
-//   node .claude/hooks/eng-state.mjs request-quick <KEY> <project> --reason "..."   (Claude asks; the developer types approve)
+//   node .claude/hooks/eng-state.mjs request-quick <KEY> <project> --reason "..."   (Claude asks; the developer types approve quick <KEY>)
 // init/switch accept --same-session (ignored here): the hook uses it to record that the developer chose to keep
 // working on a second ticket in one session.
 //
@@ -139,7 +139,7 @@ switch (cmd) {
     if (existsSync(fileOf(key))) fail(`${key} already has state; quick mode is only for new tickets`);
     mkdirSync(ARTIFACTS, { recursive: true });
     writeFileSync(join(ARTIFACTS, ".pending-quick.json"), JSON.stringify({ key, project, reason, at: now() }) + "\n");
-    console.log(`${key}: quick mode requested for project ${project}. The developer grants it by typing: approve`);
+    console.log(`${key}: quick mode requested for project ${project}. The developer grants it within 30 minutes by typing: approve quick ${key}`);
     break;
   }
   case "promote": {

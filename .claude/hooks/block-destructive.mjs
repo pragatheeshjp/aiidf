@@ -58,6 +58,10 @@ const rules = [
   // Plan approval and quick-mode consent belong to the developer, who runs them with the ! prefix. Claude may not run
   // them in any form (chained, inside node -e, behind a variable): a permission prompt alone was bypassed that way.
   [/eng-state[\s\S]*(?<![\w-])(approve-plan|quick)(?![\w-])|(?<![\w-])(approve-plan|quick)(?![\w-])[\s\S]*eng-state/, "plan approval or quick-mode consent: these are the developer's decisions. Show the plan (or run request-quick) and ask the developer to type: approve (HIGH: approve by <tech lead>)"],
+  // Faking the typed approval: running the approval hook by hand, or starting a second Claude that types it.
+  // Reading or committing the hook file stays allowed.
+  [/\b(node|bun|deno)\b[^\n]*approve-prompt|(^|[|;&(]\s*)["']?[^\s"'|;&]*approve-prompt\.mjs/m, "running the approval hook by hand: only the developer's typed message may trigger it"],
+  [/(?<![\w.-])claude(\.exe|\.cmd)?["']?\s+([^|;&\n]*\s)?(-p|--print)(?![\w-])/, "starting a nested headless Claude session (claude -p)"],
   [/^(?![\s\S]*eng-state\.mjs)[\s\S]*>>?\s*["']?\S*(state\.json|artifacts[\\/]\.active|audit\.log|quick-files\.json)/, "writing ticket state files (use node .claude/hooks/eng-state.mjs)"],
   [/^(?=[\s\S]*(state\.json|artifacts[\\/]\.(active|session-ticket\.json|pending-quick\.json)|audit\.log|blocks\.log|quick-files\.json))(?![\s\S]*eng-state\.mjs)(?=[\s\S]*(\btee\b|\bsed\s+-i|\brm\b|\bmv\b|\bcp\b|Set-Content|Out-File|Add-Content|writeFile))/, "modifying ticket state files (use node .claude/hooks/eng-state.mjs)"],
 ];

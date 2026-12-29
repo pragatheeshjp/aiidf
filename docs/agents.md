@@ -41,7 +41,7 @@ Agents receive only the key, the project and a few parameters; they read artifac
 | Change code under `repos/<project>/` | Main session, developer, documentation-agent | Stage gate: the active ticket's project only, with an approved plan or quick mode within limits |
 | Write reports under `artifacts/<KEY>/` | All agents | Allow rule; ticket state files are protected |
 | Run read-only git, tests and lint | Reviewers, analysts, release-agent | Permission rules; destructive commands blocked by hook |
-| Approve a plan, grant quick mode, close a ticket | Humans only | Approval and quick mode: the developer types `approve`, recorded by a hook on the message; Claude is blocked from running them; close: "ask" permission |
+| Approve a plan, grant quick mode, close a ticket | Humans only | Approval: the developer types `approve` (quick mode: `approve quick <KEY>`), recorded by a hook on the message; Claude is blocked from running them; close: "ask" permission |
 | Commit, push, open a PR | Main session only, after the developer approves | "Ask" permissions |
 | Jira: comment or status change | Main session only, after an approved draft | `jira-guard.mjs` (needs `jira-draft.md`) and "ask" permissions |
 | Jira: create, edit, link, delete, worklog | Nobody | `jira-guard.mjs` on every Atlassian server name, plus deny rules |

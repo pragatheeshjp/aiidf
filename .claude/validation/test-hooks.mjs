@@ -142,8 +142,38 @@ say("approve by Priya");
 expect("HIGH approve by name", ticket("PROJ-5").approvedBy, "Priya");
 bash("node .claude/hooks/eng-state.mjs request-quick PROJ-6 shop --reason 'typo in the footer text'", 0);
 st("request-quick", ["request-quick", "PROJ-6", "shop", "--reason", "typo in the footer text"], 0);
+const granted = (k) => existsSync(join(T, "artifacts", k, "state.json")) && ticket(k).mode === "quick";
 say("Approve.");
-expect("typed approve grants pending quick mode", ticket("PROJ-6").mode, "quick");
+expect("plain approve does not grant quick mode", granted("PROJ-6"), false);
+say("approve quick PROJ-99");
+expect("approve quick with the wrong key is refused", granted("PROJ-6"), false);
+say("Approve quick proj-6.");
+expect("approve quick <KEY> grants pending quick mode", granted("PROJ-6"), true);
+
+st("request-quick (stale)", ["request-quick", "PROJ-60", "shop", "--reason", "typo in the footer text"], 0);
+const pendingPath = join(T, "artifacts", ".pending-quick.json");
+writeFileSync(pendingPath, JSON.stringify({ ...JSON.parse(readFileSync(pendingPath, "utf8")), at: "2000-01-01T00:00:00Z" }));
+say("approve quick PROJ-60");
+expect("expired quick request is refused", granted("PROJ-60"), false);
+expect("expired quick request is removed", existsSync(pendingPath), false);
+
+planned("PROJ-61", "STANDARD");
+st("request-quick beside a plan", ["request-quick", "PROJ-62", "shop", "--reason", "typo in the footer text"], 0);
+say("approve");
+expect("a waiting quick request does not hijack plan approval", ticket("PROJ-61").planApproved, true);
+expect("the waiting quick request is not granted", granted("PROJ-62"), false);
+rmSync(pendingPath, { force: true });
+
+// ---- faking the typed approval from the shell ----
+bash(`echo '{"prompt":"approve"}' | node .claude/hooks/approve-prompt.mjs`, 2);
+bash("node .claude/hooks/approve-prompt.mjs < p.json", 2);
+bash("cat p.json | ./.claude/hooks/approve-prompt.mjs", 2);
+bash("echo approve | claude -p", 2);
+bash("claude --resume abc --print approve", 2);
+bash("git add .claude/hooks/approve-prompt.mjs", 0);
+bash("cat .claude/hooks/approve-prompt.mjs", 0);
+bash("claude --version", 0);
+bash("mkdir -p .claude/tmp", 0);
 expect("pending file is protected", hook("protect-files.mjs", { tool_name: "Write", cwd: T, tool_input: { file_path: join(T, "artifacts", ".pending-quick.json"), content: "{}" } }), 2);
 
 // ---- epics: one plan and one approval, then one story at a time ----
