@@ -4,6 +4,8 @@
 // Sources: artifacts/<EPIC>/state.json (stories, rounds, manual checks), audit.log (start and pass times per
 // story), artifacts/<EPIC>/<STORY>/review.md (finding counts from its Summary line), blocks.log (guardrail blocks
 // per story) and git (commits per story). --write saves the table to artifacts/<EPIC>/epic-metrics.md.
+// The run timeline adds every session of the epic (from session-metrics.mjs ticket <EPIC>, so from the transcripts and
+// artifacts/metrics/sessions.jsonl) with its agents, start and end times, tokens and cost. --no-sessions skips it.
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve, dirname } from "node:path";
@@ -64,8 +66,33 @@ const totals = {
   manualChecks: { total: checks.length, pending: checks.filter((c) => c.status === "pending").length, passed: checks.filter((c) => c.status === "passed").length, failed: checks.filter((c) => c.status === "failed").length },
 };
 
+// ---- run timeline: every session of the epic, with its agents ----
+let sm = null;
+if (!args.includes("--no-sessions")) {
+  const r = spawnSync(process.execPath, [join(ROOT, ".claude", "scripts", "session-metrics.mjs"), "ticket", epic, "--json"],
+    { cwd: ROOT, encoding: "utf8", maxBuffer: 256e6, timeout: 600000, stdio: ["ignore", "pipe", "ignore"] });
+  try { if (r.status === 0) sm = JSON.parse(r.stdout); } catch {}
+}
+const byId = new Map();
+for (const x of sm?.sessions ?? []) byId.set(x.session, { id: x.session, start: x.start, end: x.end, peak: x.peakContext,
+  tokens: { input: x.total.input, cacheWrite: x.total.write5m + x.total.write1h, cacheRead: x.total.cacheRead, output: x.total.output }, cost: x.total.cost,
+  savedByHook: x.savedByHook, agents: x.agents ?? [] });
+const passes = audit.filter((e) => e.cmd === "story-pass");
+const within = (x, e) => x.start && x.end && Date.parse(e.ts) >= Date.parse(x.start) && Date.parse(e.ts) <= Date.parse(x.end) + 1000;
+const sorted = [...byId.values()].sort((a, b) => (Date.parse(a.start) || 0) - (Date.parse(b.start) || 0));
+// A story pass belongs to the latest session open at the time (a session left open after /clear overlaps the next one).
+const owner = new Map(passes.map((e) => [e, [...sorted].reverse().find((x) => within(x, e))]));
+const timeline = sorted.map((x) => ({
+  ...x, minutes: x.start && x.end ? Math.round((Date.parse(x.end) - Date.parse(x.start)) / 60000) : null,
+  storiesPassed: passes.filter((e) => owner.get(e) === x).map((e) => e.story),
+}));
+const runTotals = timeline.reduce((a, x) => {
+  for (const k of ["input", "cacheWrite", "cacheRead", "output"]) a[k] += x.tokens?.[k] ?? 0;
+  a.cost += x.cost ?? 0; a.agents += x.agents.length; return a;
+}, { sessions: timeline.length, input: 0, cacheWrite: 0, cacheRead: 0, output: 0, cost: 0, agents: 0 });
+
 if (args.includes("--json")) {
-  console.log(JSON.stringify({ epic, project: state.project, rows, totals }, null, 2));
+  console.log(JSON.stringify({ epic, project: state.project, rows, totals, timeline, runTotals }, null, 2));
   process.exit(0);
 }
 const f = (x) => (x ? `${x.blocker}/${x.major}/${x.minor}${x.nit ? ` (+${x.nit} nit)` : ""}` : "no review");
@@ -81,6 +108,24 @@ const lines = [
   `Totals: ${totals.passed}/${totals.stories} stories passed · ${totals.minutes} story minutes · ${totals.rounds} review rounds · findings ${totals.findings.blocker} BLOCKER, ${totals.findings.major} MAJOR, ${totals.findings.minor} MINOR · manual checks ${totals.manualChecks.total} (${totals.manualChecks.pending} pending, ${totals.manualChecks.passed} passed, ${totals.manualChecks.failed} failed) · ${totals.blocks} guardrail blocks in the epic · ${totals.commits} story commits.`,
   `Token usage: \`node .claude/scripts/session-metrics.mjs ticket ${epic}\`.`,
 ];
+const kt = (x) => (x == null ? "" : x >= 1e6 ? `${(x / 1e6).toFixed(1)}M` : x >= 1000 ? `${Math.round(x / 1000)}k` : String(x));
+const mins = (a, b) => (a && b ? Math.round((Date.parse(b) - Date.parse(a)) / 60000) : "");
+if (timeline.length) lines.push(
+  "",
+  "## Run timeline",
+  "",
+  "Every session that worked on the epic or its stories, oldest first, each followed by its agents (↳). Tokens and cost are whole sessions, subagents included; times are local; minutes are wall time.",
+  "",
+  "| Start | End | Min | Session / agent | Stories passed | Peak ctx | Input | Cache write | Cache read | Output | Cost | Saved by SessionEnd hook |",
+  "|---|---|---:|---|---|---:|---:|---:|---:|---:|---:|---|",
+  ...timeline.flatMap((x) => [
+    `| ${hhmm(x.start)} | ${hhmm(x.end)} | ${x.minutes ?? ""} | **session** ${String(x.id).slice(0, 8)} | ${x.storiesPassed.join(", ") || "none"} | ${kt(x.peak)} | ${kt(x.tokens?.input)} | ${kt(x.tokens?.cacheWrite)} | ${kt(x.tokens?.cacheRead)} | ${kt(x.tokens?.output)} | $${(x.cost ?? 0).toFixed(2)} | ${x.savedByHook == null ? "?" : x.savedByHook ? "yes" : "no"} |`,
+    ...[...x.agents].sort((a, b) => (Date.parse(a.start) || 0) - (Date.parse(b.start) || 0)).map((a) =>
+      `| ${hhmm(a.start)} | ${hhmm(a.end)} | ${mins(a.start, a.end)} | ↳ ${a.type ?? "agent"}: ${String(a.description ?? "").replace(/\|/g, "/")} (${a.ticket ?? ""}) | | | ${kt(a.input)} | ${kt(a.cacheWrite)} | ${kt(a.cacheRead)} | ${kt(a.output)} | $${(a.cost ?? 0).toFixed(2)} | |`),
+  ]),
+  "",
+  `Run totals: ${runTotals.sessions} sessions · ${runTotals.agents} agent runs · tokens in ${kt(runTotals.input)}, cache write ${kt(runTotals.cacheWrite)}, cache read ${kt(runTotals.cacheRead)}, out ${kt(runTotals.output)} · $${runTotals.cost.toFixed(2)} (API list prices).`,
+);
 const out = lines.join("\n") + "\n";
 if (args.includes("--write")) {
   writeFileSync(join(dir, "epic-metrics.md"), out);

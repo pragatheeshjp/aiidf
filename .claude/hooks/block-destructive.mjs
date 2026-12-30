@@ -5,6 +5,8 @@
 import { readFileSync, writeFileSync, existsSync, mkdirSync, appendFileSync } from "node:fs";
 import { join, resolve, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
+// Timestamps in the machine's own time zone, with its offset (2026-12-29T20:20:33+05:30): readable, and Date.parse still reads them.
+const localIso = (d = new Date()) => { const o = -d.getTimezoneOffset(), p = (n) => String(Math.floor(Math.abs(n))).padStart(2, "0"); return new Date(d.getTime() + o * 60000).toISOString().slice(0, 19) + (o >= 0 ? "+" : "-") + p(o / 60) + ":" + p(o % 60); };
 
 function readInput() {
   try {
@@ -21,7 +23,7 @@ function logBlock(what, detail) {
     const root = process.env.CLAUDE_PROJECT_DIR || resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
     const key = readFileSync(join(root, "artifacts", ".active"), "utf8").trim();
     if (!/^[A-Z][A-Z0-9]*-\d+(-\d+)?(\.\d+)?$/.test(key)) return;
-    appendFileSync(join(root, "artifacts", key, "blocks.log"), JSON.stringify({ ts: new Date().toISOString(), hook: "block-destructive", rule: what, detail: String(detail).slice(0, 200) }) + "\n");
+    appendFileSync(join(root, "artifacts", key, "blocks.log"), JSON.stringify({ ts: localIso(), hook: "block-destructive", rule: what, detail: String(detail).slice(0, 200) }) + "\n");
   } catch {}
 }
 
@@ -46,7 +48,10 @@ const rules = [
   [/\b(drop\s+(table|database|schema)|truncate\s+table)\b/i, "destructive SQL (DROP/TRUNCATE)"],
   [/\bdocker\s+system\s+prune\b|\bdocker\s+volume\s+(rm|prune)\b/, "Docker prune/volume removal"],
   [/\bgh\s+(pr\s+merge|release|repo\s+delete)\b/, "gh merge/release/repo delete (humans do this)"],
-  [/\bgit\b[^\n]*\s--no-verify\b|\bHUSKY=0\b/, "skipping git hooks (--no-verify / HUSKY=0)"],
+  // Checked without quoted text and heredocs, so a note or commit message that only mentions the flag is not blocked;
+  // the same text handed to a shell or node to run (sh -c "...", bash <<EOF, node -e "...") still is.
+  [/\bgit\b[^\n]*\s--no-verify\b|\bHUSKY=(0\b|'')/, "skipping git hooks (--no-verify / HUSKY=0)", withoutQuotedText],
+  [/(\b(sh|bash|zsh|cmd|pwsh|powershell)(\.exe)?\s+(-c|\/c|-Command)\b|\b(sh|bash|zsh)\s*<<|\bnode\s+(-e|--eval|-p)\b)[\s\S]*(\bgit\b[\s\S]*--no-verify\b|\bHUSKY=["']?0\b)/i, "skipping git hooks (--no-verify / HUSKY=0)"],
   // A .env FILE name starts the token (after a space, quote, =, / or \): `process.env.X` in code is not a file.
   [/\b(cat|type|more|less|head|tail|grep|sed|awk|cp|mv|Get-Content)\b[^|;&\n]*(?:^|[\s"'=/\\*])\.env(?!\.(example|sample|template)\b)(\.[A-Za-z0-9_-]+)?(?![A-Za-z0-9_-])/, "reading .env files via the shell"],
   // Only env/printenv used as the command itself (line start, after | ; & or $( , or after xargs/sudo) with nothing
@@ -58,8 +63,9 @@ const rules = [
   // Plan approval and quick-mode consent belong to the developer, who runs them with the ! prefix. Claude may not run
   // them in any form (chained, inside node -e, behind a variable): a permission prompt alone was bypassed that way.
   [/eng-state[\s\S]*(?<![\w-])(approve-plan|quick)(?![\w-])|(?<![\w-])(approve-plan|quick)(?![\w-])[\s\S]*eng-state/, "plan approval or quick-mode consent: these are the developer's decisions. Show the plan (or run request-quick) and ask the developer to type: approve (HIGH: approve by <tech lead>)"],
-  [/^(?![\s\S]*eng-state\.mjs)[\s\S]*>>?\s*["']?\S*(state\.json|artifacts[\\/]\.active|audit\.log|quick-files\.json)/, "writing ticket state files (use node .claude/hooks/eng-state.mjs)"],
-  [/^(?=[\s\S]*(state\.json|artifacts[\\/]\.(active|session-ticket\.json|pending-quick\.json)|audit\.log|blocks\.log|quick-files\.json))(?![\s\S]*eng-state\.mjs)(?=[\s\S]*(\btee\b|\bsed\s+-i|\brm\b|\bmv\b|\bcp\b|Set-Content|Out-File|Add-Content|writeFile))/, "modifying ticket state files (use node .claude/hooks/eng-state.mjs)"],
+  // State file names match only as whole names: gate-audit.log or my-state.json are ordinary files.
+  [/^(?![\s\S]*eng-state\.mjs)[\s\S]*>>?\s*["']?(?:\S*[\\/])?(state\.json|artifacts[\\/]\.active|audit\.log|quick-files\.json)(?![\w.-])/, "writing ticket state files (use node .claude/hooks/eng-state.mjs)"],
+  [/^(?=[\s\S]*((?<![\w.-])(state\.json|audit\.log|blocks\.log|quick-files\.json)(?![\w.-])|artifacts[\\/]\.(active|session-ticket\.json|pending-quick\.json)))(?![\s\S]*eng-state\.mjs)(?=[\s\S]*(\btee\b|\bsed\s+-i|\brm\b|\bmv\b|\bcp\b|Set-Content|Out-File|Add-Content|writeFile))/, "modifying ticket state files (use node .claude/hooks/eng-state.mjs)"],
 ];
 
 // Product knowledge: only the knowledge-keeper agent may touch it from the shell.
@@ -85,6 +91,6 @@ if (start && input.session_id) {
     process.stderr.write(`This session already worked on ${prev.key}. Before starting ${start[2]}, ask the developer: run /clear first and start ${start[2]} in a fresh session (recommended: less context, lower cost), or continue in this session. Only if they choose to continue, repeat the command with --same-session.\n`);
     process.exit(2);
   }
-  try { mkdirSync(dirname(file), { recursive: true }); writeFileSync(file, JSON.stringify({ session: input.session_id, key: start[2], at: new Date().toISOString() }) + "\n"); } catch {}
+  try { mkdirSync(dirname(file), { recursive: true }); writeFileSync(file, JSON.stringify({ session: input.session_id, key: start[2], at: localIso() }) + "\n"); } catch {}
 }
 process.exit(0);

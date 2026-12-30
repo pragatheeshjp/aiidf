@@ -33,6 +33,8 @@ import { readFileSync, writeFileSync, existsSync, mkdirSync, readdirSync, rename
 import { join, resolve, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { userInfo } from "node:os";
+// Timestamps in the machine's own time zone, with its offset (2026-12-29T20:20:33+05:30): readable, and Date.parse still reads them.
+const localIso = (d = new Date()) => { const o = -d.getTimezoneOffset(), p = (n) => String(Math.floor(Math.abs(n))).padStart(2, "0"); return new Date(d.getTime() + o * 60000).toISOString().slice(0, 19) + (o >= 0 ? "+" : "-") + p(o / 60) + ":" + p(o % 60); };
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const cfg = JSON.parse(readFileSync(join(ROOT, ".claude", "config", "framework-config.json"), "utf8"));
@@ -54,7 +56,7 @@ const fail = (msg, code = 2) => {
   process.stderr.write(`eng-state: ${msg}\n`);
   process.exit(code);
 };
-const now = () => new Date().toISOString();
+const now = () => localIso();
 const dirOf = (key) => join(ARTIFACTS, key);
 const fileOf = (key) => join(dirOf(key), "state.json");
 const checkProject = (project) => {

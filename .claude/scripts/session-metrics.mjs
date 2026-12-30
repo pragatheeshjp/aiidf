@@ -13,6 +13,8 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+// Timestamps in the machine's own time zone, with its offset (2026-12-29T20:20:33+05:30): readable, and Date.parse still reads them.
+const localIso = (d = new Date()) => { const o = -d.getTimezoneOffset(), p = (n) => String(Math.floor(Math.abs(n))).padStart(2, "0"); return new Date(d.getTime() + o * 60000).toISOString().slice(0, 19) + (o >= 0 ? "+" : "-") + p(o / 60) + ":" + p(o % 60); };
 
 // $ per million tokens (API list prices, checked 2026-12-23 on platform.claude.com/docs/en/about-claude/pricing). write5m = 1.25x input, write1h = 2x input.
 const PRICES = {
@@ -32,7 +34,7 @@ const sessions = () => (fs.existsSync(projDir) ? fs.readdirSync(projDir).filter(
   .map((n) => ({ n, p: path.join(projDir, n), m: fs.statSync(path.join(projDir, n)).mtimeMs, s: fs.statSync(path.join(projDir, n)).size }))
   .sort((a, b) => b.m - a.m) : []);
 if (arg === 'list') {
-  for (const s of sessions().slice(0, 15)) console.log(`${new Date(s.m).toISOString().slice(0, 16)}  ${(s.s / 1024).toFixed(0).padStart(6)} KB  ${s.n.replace('.jsonl', '')}`);
+  for (const s of sessions().slice(0, 15)) console.log(`${localIso(new Date(s.m)).slice(0, 16)}  ${(s.s / 1024).toFixed(0).padStart(6)} KB  ${s.n.replace('.jsonl', '')}`);
   process.exit(0);
 }
 if (arg === 'summary' || arg === 'ticket') {
@@ -58,7 +60,7 @@ if (arg === 'summary' || arg === 'ticket') {
     const a = (byAgent[name] ||= { runs: 0, calls: 0, peakSum: 0, peakMax: 0, output: 0, minutes: 0, cost: 0 });
     a.runs++; a.calls += calls || 0; a.peakSum += peak || 0; a.peakMax = Math.max(a.peakMax, peak || 0); a.output += output || 0; a.minutes += minutes || 0; a.cost += cost || 0;
   };
-  for (const r of [...reports.values()].sort((x, y) => (x.start > y.start ? 1 : -1))) { // oldest first: tickets list in the order they started
+  for (const r of [...reports.values()].sort((x, y) => Date.parse(x.start) - Date.parse(y.start))) { // oldest first: tickets list in the order they started
     for (const m of r.unpricedModels || []) unknown.add(m);
     const month = (r.start || '').slice(0, 7) || '(unknown)';
     months[month] = add(months[month] || emptyUsage(), r.total);
@@ -68,7 +70,7 @@ if (arg === 'summary' || arg === 'ticket') {
     for (const [tk, u] of Object.entries(r.perTicket || {})) {
       tickets[tk] ||= { ...emptyUsage(), sessions: 0, first: r.start };
       add(tickets[tk], u); tickets[tk].sessions++;
-      if (r.start < tickets[tk].first) tickets[tk].first = r.start;
+      if (Date.parse(r.start) < Date.parse(tickets[tk].first)) tickets[tk].first = r.start;
     }
   }
   const n = (x) => Math.round(x).toLocaleString('en-US'), $ = (x) => '$' + x.toFixed(2);
@@ -79,7 +81,13 @@ if (arg === 'summary' || arg === 'ticket') {
     let keys = [want];
     try { keys = keys.concat((JSON.parse(fs.readFileSync(path.join(process.cwd(), "artifacts", want, "state.json"), "utf8")).stories ?? []).map((x) => x.key)); } catch {}
     const t = keys.map((k) => tickets[k]).filter(Boolean).reduce((a, u) => { if (!a) return { ...u }; for (const k of Object.keys(emptyUsage())) a[k] += u[k]; a.sessions = Math.max(a.sessions, u.sessions); return a; }, null);
-    if (asJson) { console.log(JSON.stringify({ ticket: want, includes: keys, found: !!t, ...(t || {}), unpricedModels: [...unknown] }, null, 2)); process.exit(0); }
+    // Every session that worked on the ticket (or its stories), oldest first, with its agents: the timeline for epic-metrics.
+    const list = [...reports.values()].filter((r) => keys.some((k) => r.perTicket?.[k])).sort((x, y) => Date.parse(x.start) - Date.parse(y.start)).map((r) => ({
+      session: r.session, start: r.start, end: r.end, wallMinutes: r.wallMinutes, activeMinutes: r.activeMinutes, peakContext: r.mainContext?.peak ?? null,
+      total: r.total, savedByHook: savedIds.has(r.session),
+      agents: (r.agents || []).map((a) => ({ type: a.type, description: a.description, ticket: a.ticket, start: a.start ?? null, end: a.end ?? null, minutes: a.minutes, calls: a.calls, input: a.input, cacheWrite: a.write5m + a.write1h, cacheRead: a.cacheRead, output: a.output, cost: a.cost })),
+    }));
+    if (asJson) { console.log(JSON.stringify({ ticket: want, includes: keys, found: !!t, ...(t || {}), sessions: list, unpricedModels: [...unknown] }, null, 2)); process.exit(0); }
     if (!t) { console.log(`${want}: no usage found in this workspace's sessions. ${note}`); process.exit(0); }
     console.log(`${want}: ${n(t.calls)} API calls, ${n(t.output)} output tokens, ${n(t.cacheRead)} cache-read tokens, ${$(t.cost)} across ${t.sessions} session(s), subagents included${keys.length > 1 ? `, with ${keys.length - 1} stories` : ""}. The current session counts up to now. ${note}`);
     if (warn) console.log(warn);
@@ -111,7 +119,7 @@ if (arg === 'context') {
     console.log(`- Growth after the start, split by source (estimated from the text added between calls):\n`);
     console.log('| Source | Tokens | Share |\n|---|---:|---:|');
     for (const [k, v] of r.sources) console.log(`| ${k} | ${Math.round(v / 1000)}k | ${Math.round((100 * v) / r.growth)}% |`);
-    console.log('\n| Time (UTC) | Context |\n|---|---:|');
+    console.log('\n| Time | Context |\n|---|---:|');
     for (const [t, c] of r.timeline) console.log(`| ${t} | ${Math.round(c / 1000)}k |`);
   }
   process.exit(0);
@@ -154,7 +162,7 @@ function contextReport(L) {
   const growth = Object.values(cat).reduce((a, b) => a + b, 0) || 1;
   const sources = Object.entries(cat).filter(([, v]) => v >= growth * 0.01).sort((a, b) => b[1] - a[1]);
   const step = Math.max(1, Math.ceil(points.length / 10));
-  const timeline = points.filter((_, i) => i % step === 0 || i === points.length - 1).map(([t, c]) => [String(t).slice(11, 16), c]);
+  const timeline = points.filter((_, i) => i % step === 0 || i === points.length - 1).map(([t, c]) => [Number.isNaN(Date.parse(t)) ? String(t).slice(11, 16) : localIso(new Date(t)).slice(11, 16), c]);
   return { start: start ?? 0, peak, calls: points.length, resets, growth: Math.round(growth), sources: sources.map(([k, v]) => [k, Math.round(v)]), timeline };
 }
 
@@ -263,11 +271,14 @@ if (fs.existsSync(subDir)) {
       model = l.message.model; peak = Math.max(peak, addUsage(u, model, l.message.usage));
       perModel[model] ||= emptyUsage(); addUsage(perModel[model], model, l.message.usage);
     }
-    const times = lines.map(ts).filter((x) => !Number.isNaN(x));
-    const tk = spawnTicket.get(meta.toolUseId) || (meta.description?.match(/[A-Z][A-Z0-9]+-\d+(?:-\d+)?(?:\.\d+)?/) || [])[0] || ticketFor(times[0]);
+    // Agent times from its own messages: a subagent transcript starts with attachments stamped with the session's start.
+    const times = lines.filter((l) => l.type === 'user' || l.type === 'assistant').map(ts).filter((x) => !Number.isNaN(x));
+    const sp = spawnTicket.get(meta.toolUseId);
+    const tk = (sp && sp !== '(setup)' ? sp : null) || (meta.description?.match(/[A-Z][A-Z0-9]+-\d+(?:-\d+)?(?:\.\d+)?/) || [])[0] || ticketFor(times[0]);
     perTicket[tk] ||= emptyUsage();
     for (const l of assistantCalls(lines)) if (l.message.model !== '<synthetic>') addUsage(perTicket[tk], l.message.model, l.message.usage);
-    agents.push({ type: meta.agentType, description: meta.description, ticket: tk, model, peakContext: peak, minutes: activeMin(times), wallMinutes: times.length ? (Math.max(...times) - Math.min(...times)) / 60000 : 0, ...u });
+    agents.push({ type: meta.agentType, description: meta.description, ticket: tk, model, peakContext: peak,
+      start: times.length ? localIso(new Date(Math.min(...times))) : null, end: times.length ? localIso(new Date(Math.max(...times))) : null, minutes: activeMin(times), wallMinutes: times.length ? (Math.max(...times) - Math.min(...times)) / 60000 : 0, ...u });
   }
 }
 
@@ -276,7 +287,7 @@ const all = emptyUsage();
 for (const u of [mainU, ...agents]) for (const k of Object.keys(all)) all[k] += u[k];
 const report = {
   session: path.basename(file, '.jsonl'),
-  start: new Date(Math.min(...times)).toISOString(), end: new Date(Math.max(...times)).toISOString(),
+  start: localIso(new Date(Math.min(...times))), end: localIso(new Date(Math.max(...times))),
   wallMinutes: (Math.max(...times) - Math.min(...times)) / 60000,
   // active time: sum of gaps between transcript entries shorter than 5 minutes
   activeMinutes: [...times].sort((a, b) => a - b).reduce((acc, t, i, s) => acc + (i && t - s[i - 1] < 300000 ? t - s[i - 1] : 0), 0) / 60000,
@@ -307,8 +318,9 @@ console.log('## Totals\n' + head);
 console.log(row('Main session', mainU)); console.log(row('Subagents', report.subagentTotal)); console.log(row('**Total**', all));
 console.log('\n## By model\n' + head); for (const [m, u] of Object.entries(perModel)) console.log(row(m, u));
 console.log('\n## By ticket (main + its subagents)\n' + head); for (const [t, u] of Object.entries(perTicket)) console.log(row(t, u));
-console.log('\n## Subagents\n| Agent | Task | Ticket | Model | Calls | Peak ctx | Output | Min | Cost |\n|---|---|---|---|---:|---:|---:|---:|---:|');
-for (const a of agents.sort((x, y) => y.cost - x.cost)) console.log(`| ${a.type} | ${a.description} | ${a.ticket} | ${a.model?.replace('claude-', '')} | ${a.calls} | ${n(a.peakContext)} | ${n(a.output)} | ${a.minutes.toFixed(1)} | ${$(a.cost)} |`);
+const hm = (t) => (t ? localIso(new Date(t)).slice(11, 16) : '');
+console.log('\n## Subagents (in start order; local time)\n| Start | End | Agent | Task | Ticket | Model | Calls | Peak ctx | Output | Active min | Cost |\n|---|---|---|---|---|---|---:|---:|---:|---:|---:|');
+for (const a of [...agents].sort((x, y) => (Date.parse(x.start) || 0) - (Date.parse(y.start) || 0))) console.log(`| ${hm(a.start)} | ${hm(a.end)} | ${a.type} | ${a.description} | ${a.ticket} | ${a.model?.replace('claude-', '')} | ${a.calls} | ${n(a.peakContext)} | ${n(a.output)} | ${a.minutes.toFixed(1)} | ${$(a.cost)} |`);
 console.log('\n## Tool calls (main)\n' + Object.entries(toolCounts).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k} ${v}`).join(' · '));
 console.log('\nCost = API list prices; cache writes priced at the 1h rate (2x input) unless the transcript records a 5m split.');
 if (unpriced.size) console.log(`WARNING: no price for ${[...unpriced].join(', ')}; priced like the newest model of the same family. Add it to PRICES.`);

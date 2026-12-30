@@ -8,6 +8,8 @@
 // Exit code 2 = block (stderr is shown to Claude). Fails closed if state is unreadable.
 import { readFileSync, writeFileSync, existsSync, appendFileSync } from "node:fs";
 import { join, resolve, relative, isAbsolute, sep } from "node:path";
+// Timestamps in the machine's own time zone, with its offset (2026-12-29T20:20:33+05:30): readable, and Date.parse still reads them.
+const localIso = (d = new Date()) => { const o = -d.getTimezoneOffset(), p = (n) => String(Math.floor(Math.abs(n))).padStart(2, "0"); return new Date(d.getTime() + o * 60000).toISOString().slice(0, 19) + (o >= 0 ? "+" : "-") + p(o / 60) + ":" + p(o % 60); };
 
 let input = {};
 try {
@@ -45,7 +47,7 @@ const deny = (msg, next) => {
   try {
     const active = readFileSync(join(ARTIFACTS, ".active"), "utf8").trim();
     if (/^[A-Z][A-Z0-9]*-\d+(-\d+)?(\.\d+)?$/.test(active) && existsSync(join(ARTIFACTS, active)))
-      appendFileSync(join(ARTIFACTS, active, "blocks.log"), JSON.stringify({ ts: new Date().toISOString(), hook: "stage-guard", rule: msg.slice(0, 120), detail: inner.slice(0, 200) }) + "\n");
+      appendFileSync(join(ARTIFACTS, active, "blocks.log"), JSON.stringify({ ts: localIso(), hook: "stage-guard", rule: msg.slice(0, 120), detail: inner.slice(0, 200) }) + "\n");
   } catch {}
   process.stderr.write(`Blocked by the stage gate: ${msg}\n${next}\n`);
   process.exit(2);

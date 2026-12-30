@@ -37,6 +37,16 @@ for (const c of ["rm -rf dist", "git push --force origin feat", "git -C repos/sh
 for (const c of ["git status", "git push -u origin feature/PROJ-1-x", "cat .env.example", "pnpm test",
   "sed -i 's/process.env.PORT/cfg.port/' apps/api/src/env.ts", "grep -rn process.env apps", "git commit -m 'fix: verify input'",
   "node .claude/hooks/eng-state.mjs status"]) bash(c, 0);
+// skipping git hooks: blocked when run, also through a shell or node; a note that only mentions it is not (EPIC4 false positive)
+for (const c of ["export HUSKY=0 && git commit -m x", "HUSKY=\"0\" git commit -m x", "cd repos/shop && HUSKY=0 node_modules/.bin/vitest run",
+  "sh -c \"git commit -m x --no-verify\"", "bash -c 'HUSKY=0 git push origin feat'", "node -e \"require('child_process').execSync('git commit --no-verify')\"",
+  "bash <<'EOF'\ngit commit -m x --no-verify\nEOF"]) bash(c, 2);
+for (const c of ["node .claude/hooks/eng-state.mjs story-pass S-7 --sha 13e2d55 && echo \"- S-7: reviewer had HUSKY=0 refused\" >> artifacts/E-1/notes.md",
+  "git commit -m \"docs: never use --no-verify\"", "cat <<'EOF' > artifacts/E-1/pr.md\nThe hook refuses --no-verify and HUSKY=0.\nEOF"]) bash(c, 0);
+// state files: whole names only (EPIC4 false positive: gate-audit.log)
+for (const c of ["echo x > artifacts/E-1/audit.log", "echo {} >> artifacts/E-1/state.json", "cp x.json artifacts/E-1/state.json", "rm artifacts/E-1/blocks.log"]) bash(c, 2);
+for (const c of ["cd repos/shop && pnpm audit --audit-level high > ../../artifacts/E-1/S-8/gate-audit.log 2>&1", "cp report.json artifacts/E-1/S-8/my-state.json",
+  "rm artifacts/E-1/S-8/gate-audit.log"]) bash(c, 0);
 // env/printenv only as the command itself, never inside a search pattern, a path or quoted text
 for (const c of ["env", "env | grep KEY", "x && printenv", "echo $(env)", "ls; env > out.txt"]) bash(c, 2);
 for (const c of ["git -C repos/shop diff --cached --name-only | grep -E '(^|/)\\.env|node_modules'",
@@ -240,6 +250,7 @@ expect("epic metrics: rounds from state", emr.rows?.[0]?.rounds, 1);
 expect("epic metrics: findings from review.md", emr.rows?.[0]?.findings?.major, 1);
 expect("epic metrics: start and pass times from audit.log", Boolean(emr.rows?.[0]?.start && emr.rows?.[0]?.end), true);
 spawnSync("node", [join(T, ".claude", "scripts", "epic-metrics.mjs"), "EPIC-2", "--write"], { encoding: "utf8" });
+expect("epic metrics has a run timeline", Array.isArray(emr.timeline) && typeof emr.runTotals?.cost === "number", true);
 expect("epic metrics written", existsSync(join(T, "artifacts", "EPIC-2", "epic-metrics.md")), true);
 expect("epic metrics refuses a non-epic", spawnSync("node", [join(T, ".claude", "scripts", "epic-metrics.mjs"), "PROJ-1"], { encoding: "utf8" }).status, 2);
 

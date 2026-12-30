@@ -12,6 +12,8 @@
 import { readFileSync, existsSync, appendFileSync } from "node:fs";
 import { join, resolve, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
+// Timestamps in the machine's own time zone, with its offset (2026-12-29T20:20:33+05:30): readable, and Date.parse still reads them.
+const localIso = (d = new Date()) => { const o = -d.getTimezoneOffset(), p = (n) => String(Math.floor(Math.abs(n))).padStart(2, "0"); return new Date(d.getTime() + o * 60000).toISOString().slice(0, 19) + (o >= 0 ? "+" : "-") + p(o / 60) + ":" + p(o % 60); };
 
 let input = {};
 try {
@@ -26,7 +28,7 @@ const active = existsSync(activeFile) ? readFileSync(activeFile, "utf8").trim() 
 
 function block(why, op) {
   try {
-    if (/^[A-Z][A-Z0-9]*-\d+(-\d+)?(\.\d+)?$/.test(active)) appendFileSync(join(root, "artifacts", active, "blocks.log"), JSON.stringify({ ts: new Date().toISOString(), hook: "jira-guard", rule: why, detail: op.slice(0, 200) }) + "\n");
+    if (/^[A-Z][A-Z0-9]*-\d+(-\d+)?(\.\d+)?$/.test(active)) appendFileSync(join(root, "artifacts", active, "blocks.log"), JSON.stringify({ ts: localIso(), hook: "jira-guard", rule: why, detail: op.slice(0, 200) }) + "\n");
   } catch {}
   process.stderr.write(`BLOCKED by jira-guard: ${why} (${op}). Jira is only read, commented on and moved between statuses; Claude never creates, edits, links or deletes issues. A split stays in artifacts/ as part keys (KEY.1, KEY.2). Do not try another way; tell the developer.\n`);
   process.exit(2);
