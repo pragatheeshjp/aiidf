@@ -6,11 +6,17 @@
 // artifacts/<STORY>/ instead of artifacts/<EPIC>/<STORY>/. Exempt entries: "dir/" = a folder at the
 // project root, "a/b.md" = that path, a bare file name = that name at the root, except names in gate.exemptAnyFolder
 // (CLAUDE.md), which match in every folder. Every block is written to the active ticket's blocks.log.
-// Exit code 2 = block (stderr is shown to Claude). Fails closed if state is unreadable.
+// Exit code 2 = block (stderr is shown to Claude). Fails closed if state is unreadable or the guard itself crashes.
 import { readFileSync, writeFileSync, existsSync, appendFileSync } from "node:fs";
 import { join, resolve, relative, isAbsolute, sep } from "node:path";
 // Timestamps in the machine's own time zone, with its offset (2026-12-29T20:20:33+05:30): readable, and Date.parse still reads them.
 const localIso = (d = new Date()) => { const o = -d.getTimezoneOffset(), p = (n) => String(Math.floor(Math.abs(n))).padStart(2, "0"); return new Date(d.getTime() + o * 60000).toISOString().slice(0, 19) + (o >= 0 ? "+" : "-") + p(o / 60) + ":" + p(o % 60); };
+
+// Fail closed: a crash in this guard blocks the tool call instead of letting it through (exit 1 would allow it).
+process.on("uncaughtException", (e) => {
+  process.stderr.write(`Blocked: the stage-guard guard failed (${e?.message ?? e}). Ask the developer to check .claude/hooks/stage-guard.mjs.\n`);
+  process.exit(2);
+});
 
 let input = {};
 try {

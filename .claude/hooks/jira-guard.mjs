@@ -15,6 +15,12 @@ import { fileURLToPath } from "node:url";
 // Timestamps in the machine's own time zone, with its offset (2026-12-29T20:20:33+05:30): readable, and Date.parse still reads them.
 const localIso = (d = new Date()) => { const o = -d.getTimezoneOffset(), p = (n) => String(Math.floor(Math.abs(n))).padStart(2, "0"); return new Date(d.getTime() + o * 60000).toISOString().slice(0, 19) + (o >= 0 ? "+" : "-") + p(o / 60) + ":" + p(o % 60); };
 
+// Fail closed: a crash in this guard blocks the tool call instead of letting it through (exit 1 would allow it).
+process.on("uncaughtException", (e) => {
+  process.stderr.write(`Blocked: the jira-guard guard failed (${e?.message ?? e}). Ask the developer to check .claude/hooks/jira-guard.mjs.\n`);
+  process.exit(2);
+});
+
 let input = {};
 try {
   input = JSON.parse(readFileSync(0, "utf8"));

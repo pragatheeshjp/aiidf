@@ -378,6 +378,58 @@ const cr = JSON.parse(spawnSync("node", [join(ROOT, ".claude", "scripts", "sessi
 expect("context report start and peak", `${cr.start}/${cr.peak}`, "50000/60000");
 expect("context growth goes to the Bash result", cr.sources?.[0]?.[0], "result: Bash");
 
+// ---- review step 3: path spellings, the "quick" false positive, destructive and secret-reading variants, fail closed ----
+const pf = (tool, ti) => hook("protect-files.mjs", { tool_name: tool, cwd: T, tool_input: ti });
+// B1: protect-files matches the real file however the path is spelled
+for (const f of ["artifacts/PROJ-1/State.json", "artifacts/PROJ-1/./state.json", "artifacts/PROJ-1/../PROJ-1/state.json", "artifacts/PROJ-1/state.json::$DATA", "artifacts/PROJ-1/state.json.",
+  ".claude/Settings.json", ".claude/HOOKS/stage-guard.mjs", ".CLAUDE/hooks/x.mjs"]) expect(`write blocked: ${f}`, pf("Write", { file_path: join(T, f), content: "x" }), 2);
+expect("write blocked: relative path", pf("Write", { file_path: "artifacts/PROJ-1/State.json", content: "x" }), 2);
+expect("read blocked: .ENV", pf("Read", { file_path: join(T, "repos/web/.ENV") }), 2);
+expect("read blocked: .env::$DATA", pf("Read", { file_path: join(T, "repos/web/.env::$DATA") }), 2);
+for (const f of ["artifacts/PROJ-1/plan.md", "artifacts/E-1/S-8/gate-audit.log"]) expect(`write allowed: ${f}`, pf("Write", { file_path: join(T, f), content: "x" }), 0);
+// N4: Grep's glob and the Glob tool
+expect("grep with a .env glob blocked", pf("Grep", { pattern: "TOKEN", glob: "**/.env*" }), 2);
+expect("glob for .env files blocked", pf("Glob", { pattern: "**/.env*" }), 2);
+expect("glob into product-knowledge blocked", pf("Glob", { pattern: "product-knowledge/**/*.md" }), 2);
+expect("grep with a code glob allowed", pf("Grep", { pattern: "TODO", glob: "*.ts" }), 0);
+expect("glob for code allowed", pf("Glob", { pattern: "src/**/*.ts" }), 0);
+expect("glob for .env.example allowed", pf("Glob", { pattern: "**/.env.example" }), 0);
+expect("glob for dotfile configs allowed (names only)", pf("Glob", { pattern: "**/.*rc" }), 0);
+expect("grep over every dotfile blocked (could read .env)", pf("Grep", { pattern: "KEY", glob: ".*" }), 2);
+// N2: the word "quick" in free text is not quick mode
+for (const c of ["node .claude/hooks/eng-state.mjs request-quick PROJ-5 web --reason \"quick copy fix in the header\"",
+  "node .claude/hooks/eng-state.mjs manual-add PROJ-5 --kind e2e --ac AC1 --title \"quick check of the header\"",
+  "node .claude/hooks/eng-state.mjs status && git -C repos/shop commit -m \"quick fix for the footer\""]) bash(c, 0);
+for (const c of ["node .claude/hooks/eng-state.mjs quick PROJ-5 web --reason \"typo in the footer\"", "node .claude/hooks/eng-state.mjs approve-plan",
+  "node -e \"require('child_process').spawnSync('node',['.claude/hooks/eng-state.mjs','quick','P-1','web'])\"", "S=quick; node .claude/hooks/eng-state.mjs $S P-1 web",
+  "node .claude/hooks/eng-state.mjs request-quick P-1 web --reason \"typo fix\" && node .claude/hooks/eng-state.mjs quick P-1 web"]) bash(c, 2);
+expect("script that runs request-quick with 'quick' in its reason allowed", pf("Write", { file_path: join(T, "tmp/a.mjs"), content: "spawnSync('node',['.claude/hooks/eng-state.mjs','request-quick','P-1','web','--reason','quick copy fix in the header'])" }), 0);
+expect("script that runs quick blocked", pf("Write", { file_path: join(T, "tmp/b.mjs"), content: "spawnSync('node',['.claude/hooks/eng-state.mjs','quick','P-1','web'])" }), 2);
+// N3: destructive commands in other spellings
+for (const c of ["rm -Rf x", "rm -fR x", "rm --recursive --force x", "rm --force -r x", "git push origin +main", "git -C repos/x push origin +feature/a",
+  "git reset HEAD~1 --hard", "git -C repos/x reset origin/main --hard", "git clean -d --force", "git commit -n -m x", "git -C repos/x commit -nm x",
+  "git push origin \"main\"", "git push origin main;echo ok", "git -C repos/x push origin HEAD:main", "Remove-Item -Recurse -Force x", "Remove-Item x -Force -Recurse",
+  "cmd /c rd /s /q x", "rmdir /s /q x", "echo {} > artifacts/PROJ-1/State.json"]) bash(c, 2);
+for (const c of ["git -C repos/x push -u origin feature/X && git -C repos/x log origin/main", "rm -r dist", "rm -f a.txt", "git clean -n", "git reset --soft HEAD~1",
+  "echo -n hi && git commit -m x", "git push -u origin feature/main-menu", "Remove-Item x", "git diff origin/main --stat"]) bash(c, 0);
+// N4: secret reads and environment dumps, whatever the program
+for (const c of ["sort repos/web/.env", "git diff --no-index /dev/null repos/web/.env", "base64 .env", "nl .env", "rg TOKEN .env", "source .env", "cat .e*", "gc .env",
+  "node -e \"console.log(require('fs').readFileSync('.env','utf8'))\"", "echo $GITHUB_PAT", "echo \"$GITHUB_TOKEN\"", "printf '%s' $API_KEY", "printenv GITHUB_PAT", "export -p",
+  "node -p process.env", "node -e \"console.log(process.env)\"", "node -p process.env.GITHUB_PAT", "Get-ChildItem env:", "gci env:", "Write-Output $env:GITHUB_PAT"]) bash(c, 2);
+for (const c of ["cat .env.example", "node -e \"console.log(process.env.PORT)\"", "echo $PATH", "echo $HOME", "ls -a", "test -f .env && echo present",
+  "git -C repos/shop ls-files .env", "grep -rn process.env apps"]) bash(c, 0);
+// fail closed: a guard that crashes blocks (exit 2) instead of letting the action through (exit 1)
+expect("block-destructive crash blocks", hook("block-destructive.mjs", { tool_input: { command: 123 } }), 2);
+expect("protect-files crash blocks", hook("protect-files.mjs", { tool_name: "Write", cwd: T, tool_input: { file_path: 123 } }), 2);
+{
+  const activeFile = join(T, "artifacts", ".active"), saved = existsSync(activeFile) ? readFileSync(activeFile, "utf8") : null;
+  mkdirSync(join(T, "artifacts", "NULL-1"), { recursive: true });
+  writeFileSync(join(T, "artifacts", "NULL-1", "state.json"), "null\n");
+  writeFileSync(activeFile, "NULL-1\n");
+  expect("stage-guard crash on a null state blocks", hook("stage-guard.mjs", { cwd: T, tool_input: { file_path: join(T, "repos/shop/src/x.ts") } }), 2);
+  if (saved === null) rmSync(activeFile, { force: true }); else writeFileSync(activeFile, saved);
+}
+
 // ---- PR review agents on GitHub: read-only-bash.mjs lets them run only a plain "gh pr view" or "gh pr diff" ----
 const ro = (input) => spawnSync("node", [join(ROOT, ".github", "pr-review", "read-only-bash.mjs")], { input, encoding: "utf8" }).status;
 const roCmd = (command) => ro(JSON.stringify({ tool_input: { command } }));

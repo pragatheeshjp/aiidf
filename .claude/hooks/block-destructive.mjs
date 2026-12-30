@@ -8,6 +8,12 @@ import { fileURLToPath } from "node:url";
 // Timestamps in the machine's own time zone, with its offset (2026-12-29T20:20:33+05:30): readable, and Date.parse still reads them.
 const localIso = (d = new Date()) => { const o = -d.getTimezoneOffset(), p = (n) => String(Math.floor(Math.abs(n))).padStart(2, "0"); return new Date(d.getTime() + o * 60000).toISOString().slice(0, 19) + (o >= 0 ? "+" : "-") + p(o / 60) + ":" + p(o % 60); };
 
+// Fail closed: a crash in this guard blocks the command instead of letting it through (exit 1 would allow it).
+process.on("uncaughtException", (e) => {
+  process.stderr.write(`Blocked: the block-destructive guard failed (${e?.message ?? e}). Ask the developer to check .claude/hooks/block-destructive.mjs.\n`);
+  process.exit(2);
+});
+
 function readInput() {
   try {
     return JSON.parse(readFileSync(0, "utf8"));
@@ -42,26 +48,46 @@ function outsideEngState(cmd) {
     .join("\n");
 }
 
+// The command split into its parts (at && || ; | and line breaks), one per line, so a rule that reads one command
+// (".", "[^\n]") never runs from one part into the next: "git push -u origin x && git log origin/main" is two parts.
+const byPart = (cmd) => cmd.split(/&&|\|\||;|\||\r?\n/).join("\n");
+// Free text dropped: the values of --reason, --title, --note, --no-jira and -m, so a reason that says "quick fix" or a
+// commit message is not read as a command.
+const withoutFreeText = (cmd) => cmd.replace(/(--(?:reason|title|note|no-jira|message)|\s-m)(\s*=\s*|\s+)("(?:\\[\s\S]|[^"\\])*"|'[^']*'|\S+)/g, "$1 X");
+// A part that only checks or lists names (ls, test, git ls-files, git check-ignore, ...) does not read a file's content.
+const NAME_ONLY = /^\s*(?:ls|dir|test|\[|stat|Test-Path|git(?:\s+-C\s+\S+)?\s+(?:ls-files|check-ignore|status))\b/;
+const readsEnvFile = (cmd) => cmd.split("\n").filter((part) => !NAME_ONLY.test(part)).join("\n");
+const SECRET_NAME = String.raw`\w*(?:TOKEN|SECRET|PASSWORD|PASSWD|API_?KEY|PRIVATE_?KEY|ACCESS_?KEY|CREDENTIAL|_PAT\b|^PAT\b)\w*`;
+const GIT = String.raw`\bgit(?:\s+(?:-[Cc]\s+\S+|-c\s+\S+|--[a-z-]+=\S+))*\s+`;
+
 const input = readInput();
 const command = input.tool_input?.command ?? "";
 if (!command) process.exit(0);
 
 const rules = [
-  [/\brm\s+(-[a-zA-Z]*\s+)*-[a-zA-Z]*(rf|fr)\b|\brm\s+(-[a-zA-Z]*r[a-zA-Z]*\s+-[a-zA-Z]*f|-[a-zA-Z]*f[a-zA-Z]*\s+-[a-zA-Z]*r)/, "recursive force delete (rm -rf)"],
-  [/\bgit(?:\s+(?:-[Cc]\s+\S+|--[a-z-]+=\S+))*\s+push\b.*(--force\b|--force-with-lease\b|\s-f(\s|$))/, "force push"],
-  [/\bgit(?:\s+(?:-[Cc]\s+\S+|--[a-z-]+=\S+))*\s+push\b.*(?:^|[\s:/])(main|master|develop)(?:\s|$)/, "push to a protected branch"],
-  [/\bgit(?:\s+(?:-[Cc]\s+\S+|--[a-z-]+=\S+))*\s+reset\s+--hard\b/, "git reset --hard"],
-  [/\bgit(?:\s+(?:-[Cc]\s+\S+|--[a-z-]+=\S+))*\s+clean\s+-[a-zA-Z]*f/, "git clean -f"],
+  // Destructive commands, each read within one part of the command; flags in any order, case or long form.
+  [/\brm\b(?=[^\n]*\s(?:-[a-zA-Z]*[rR][a-zA-Z]*|--recursive)(?=\s|$))(?=[^\n]*\s(?:-[a-zA-Z]*f[a-zA-Z]*|--force)(?=\s|$))/m, "recursive force delete (rm -rf)", byPart],
+  [/\b(?:Remove-Item|ri|del|erase|rmdir|rd)\b(?=[^\n]*\s-Recurse\b)(?=[^\n]*\s-Force\b)|\b(?:rd|rmdir|del|erase)\b(?=[^\n]*\s\/s\b)(?=[^\n]*\s\/q\b)/im, "recursive force delete (PowerShell or cmd)", byPart],
+  [new RegExp(GIT + String.raw`push\b[^\n]*(?:\s--force(?:-with-lease|-if-includes)?\b|\s-[a-zA-Z]*f[a-zA-Z]*(?=\s|$)|\s["']?\+[^\s"']+)`, "m"), "force push", byPart],
+  [new RegExp(GIT + String.raw`push\b[^\n]*(?:\s|:|\/|"|')(?:main|master|develop)(?=["'\s)]|$)`, "m"), "push to a protected branch", byPart],
+  [new RegExp(GIT + String.raw`reset\b[^\n]*\s--hard\b`, "m"), "git reset --hard", byPart],
+  [new RegExp(GIT + String.raw`clean\b[^\n]*\s(?:-[a-zA-Z]*f[a-zA-Z]*|--force)(?=\s|$)`, "m"), "git clean -f", byPart],
   [/\bsupabase\s+(link|projects)\b|\bsupabase\s+db\s+(push|pull|remote)\b/, "Supabase command that targets a remote project"],
   [/\b(drop\s+(table|database|schema)|truncate\s+table)\b/i, "destructive SQL (DROP/TRUNCATE)"],
   [/\bdocker\s+system\s+prune\b|\bdocker\s+volume\s+(rm|prune)\b/, "Docker prune/volume removal"],
   [/\bgh\s+(pr\s+merge|release|repo\s+delete)\b/, "gh merge/release/repo delete (humans do this)"],
   // Checked without quoted text and heredocs, so a note or commit message that only mentions the flag is not blocked;
   // the same text handed to a shell or node to run (sh -c "...", bash <<EOF, node -e "...") still is.
-  [/\bgit\b[^\n]*\s--no-verify\b|\bHUSKY=(0\b|'')/, "skipping git hooks (--no-verify / HUSKY=0)", withoutQuotedText],
+  [new RegExp(String.raw`\bgit\b[^\n]*\s--no-verify\b|\bHUSKY=(0\b|'')|` + GIT + String.raw`commit\b[^\n]*\s-[a-zA-Z]*n[a-zA-Z]*(?=\s|$)`, "m"), "skipping git hooks (--no-verify, -n or HUSKY=0)", (c) => byPart(withoutQuotedText(c))],
   [/(\b(sh|bash|zsh|cmd|pwsh|powershell)(\.exe)?\s+(-c|\/c|-Command)\b|\b(sh|bash|zsh)\s*<<|\bnode\s+(-e|--eval|-p)\b)[\s\S]*(\bgit\b[\s\S]*--no-verify\b|\bHUSKY=["']?0\b)/i, "skipping git hooks (--no-verify / HUSKY=0)"],
-  // A .env FILE name starts the token (after a space, quote, =, / or \): `process.env.X` in code is not a file.
-  [/\b(cat|type|more|less|head|tail|grep|sed|awk|cp|mv|Get-Content)\b[^|;&\n]*(?:^|[\s"'=/\\*])\.env(?!\.(example|sample|template)\b)(\.[A-Za-z0-9_-]+)?(?![A-Za-z0-9_-])/, "reading .env files via the shell"],
+  // Any command that names a .env file, whatever the program (a part that only lists or tests names is fine). The name
+  // starts a token (after a space, quote, =, /, ( or a path's backslash): `process.env.X` in code and a regex such as
+  // '\.env' are not files. Wildcards that can match .env (.e*, .en?, .*) count. .env.example/.sample/.template are fine.
+  [/(?:^|[\s"'=\/(<:]|(?<=[\w~.-])\\)(?:\.env(?!\.(?:example|sample|template)\b)(?:\.[A-Za-z0-9_*-]+)?(?![A-Za-z0-9_-])|\.(?:e|en|env)?[*?\[])/im, "reading .env files via the shell", (c) => readsEnvFile(byPart(c))],
+  // Secret-looking variables printed, and whole-environment dumps (printenv with or without a name, export -p,
+  // node printing process.env, PowerShell env: listings). process.env.PORT in code and echo $PATH stay allowed.
+  [new RegExp(String.raw`\b(?:echo|printf|Write-Output|Write-Host|print)\b[^\n]*\$\{?(?:env:)?` + SECRET_NAME + String.raw`|\bprocess\.env(?:\.|\[\s*['"])` + SECRET_NAME, "im"), "printing a secret environment variable", byPart],
+  [/(?:^|\n)\s*(?:sudo\s+)?printenv\b|\bexport\s+-p\b|\bdeclare\s+-x\b|\bnode\s+(?:-p|--print|-e|--eval)\b[^\n]*\bprocess\.env\b(?!\s*(?:\.|\[|\?\.)\s*['"]?\w)|\b(?:Get-ChildItem|gci|ls|dir|Get-Item)\s+env:|\[Environment\]::GetEnvironmentVariables/im, "dumping environment variables", byPart],
   // Only env/printenv used as the command itself (line start, after | ; & or $( , or after xargs/sudo) with nothing
   // after it but a pipe, redirect or end. Checked on the command with quoted text and heredocs removed, so a grep
   // pattern like '\.env|x', a path like apps/.env or draft text inside node -e "..." is not read as a dump.
@@ -70,13 +96,13 @@ const rules = [
   [/\bchmod\s+-R\s+777\b/, "chmod -R 777"],
   // Plan approval and quick-mode consent belong to the developer, who runs them with the ! prefix. Claude may not run
   // them in any form (chained, inside node -e, behind a variable): a permission prompt alone was bypassed that way.
-  [/eng-state[\s\S]*(?<![\w-])(approve-plan|quick)(?![\w-])|(?<![\w-])(approve-plan|quick)(?![\w-])[\s\S]*eng-state/, "plan approval or quick-mode consent: these are the developer's decisions. Show the plan (or run request-quick) and ask the developer to type: approve"],
+  [/eng-state[\s\S]*(?<![\w-])(approve-plan|quick)(?![\w-])|(?<![\w-])(approve-plan|quick)(?![\w-])[\s\S]*eng-state/, "plan approval or quick-mode consent: these are the developer's decisions. Show the plan (or run request-quick) and ask the developer to type: approve", withoutFreeText],
   // State file names match only as whole names: gate-audit.log or my-state.json are ordinary files.
   // Checked part by part (split at && || ; | and line breaks): only a part that is itself an eng-state.mjs call, with no
   // redirect, is exempt. A mention of eng-state.mjs elsewhere in the command no longer exempts the whole command.
-  [/>>?\s*["']?(?:\S*[\\/])?(state\.json|artifacts[\\/]\.active|audit\.log|quick-files\.json)(?![\w.-])/, "writing ticket state files (use node .claude/hooks/eng-state.mjs)", outsideEngState],
-  [/--output[= ]\s*["']?(?:\S*[\\/])?(state\.json|audit\.log|blocks\.log|quick-files\.json|\.active|\.session-ticket\.json|\.pending-quick\.json)(?![\w.-])/, "writing ticket state files (use node .claude/hooks/eng-state.mjs)"],
-  [/^(?=[\s\S]*((?<![\w.-])(state\.json|audit\.log|blocks\.log|quick-files\.json)(?![\w.-])|artifacts[\\/]\.(active|session-ticket\.json|pending-quick\.json)))(?=[\s\S]*(\btee\b|\bsed\s+-i|\brm\b|\bmv\b|\bcp\b|Set-Content|Out-File|Add-Content|writeFile))/, "modifying ticket state files (use node .claude/hooks/eng-state.mjs)", outsideEngState],
+  [/>>?\s*["']?(?:\S*[\\/])?(state\.json|artifacts[\\/]\.active|audit\.log|quick-files\.json)(?![\w.-])/i, "writing ticket state files (use node .claude/hooks/eng-state.mjs)", outsideEngState],
+  [/--output[= ]\s*["']?(?:\S*[\\/])?(state\.json|audit\.log|blocks\.log|quick-files\.json|\.active|\.session-ticket\.json|\.pending-quick\.json)(?![\w.-])/i, "writing ticket state files (use node .claude/hooks/eng-state.mjs)"],
+  [/^(?=[\s\S]*((?<![\w.-])(state\.json|audit\.log|blocks\.log|quick-files\.json)(?![\w.-])|artifacts[\\/]\.(active|session-ticket\.json|pending-quick\.json)))(?=[\s\S]*(\btee\b|\bsed\s+-i|\brm\b|\bmv\b|\bcp\b|Set-Content|Out-File|Add-Content|writeFile))/i, "modifying ticket state files (use node .claude/hooks/eng-state.mjs)", outsideEngState],
 ];
 
 // Product knowledge: only the knowledge-keeper agent may touch it from the shell.

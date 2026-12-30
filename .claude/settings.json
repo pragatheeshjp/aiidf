@@ -145,6 +145,10 @@
       "Bash(printenv *)",
       "Bash(rm -rf *)",
       "Bash(rm -fr *)",
+      "Bash(rm -Rf *)",
+      "Bash(rm -fR *)",
+      "Bash(rm --recursive *)",
+      "Bash(git push * +*)",
       "Bash(git push --force*)",
       "Bash(git push -f *)",
       "Bash(git push * --force*)",
@@ -208,7 +212,7 @@
         ]
       },
       {
-        "matcher": "Read|Edit|Write|MultiEdit|Grep",
+        "matcher": "Read|Edit|Write|MultiEdit|Grep|Glob",
         "hooks": [
           {
             "type": "command",

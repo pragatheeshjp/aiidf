@@ -160,7 +160,7 @@ for (const f of list(join(C, "hooks")).filter((x) => x.endsWith(".mjs"))) {
 // and run node on its script. Every hook runs with "shell": "bash". A short list of core deny rules must stay.
 if (settings?.hooks) {
   const GUARDS = [
-    ["PreToolUse", "protect-files.mjs", ["Read", "Edit", "Write", "MultiEdit", "Grep"]],
+    ["PreToolUse", "protect-files.mjs", ["Read", "Edit", "Write", "MultiEdit", "Grep", "Glob"]],
     ["PreToolUse", "block-destructive.mjs", ["Bash"]],
     ["PreToolUse", "stage-guard.mjs", ["Edit", "Write", "MultiEdit", "NotebookEdit"]],
     ["PreToolUse", "jira-guard.mjs", ["mcp__atlassian__editJiraIssue", "mcp__atlassian-mcp-v2__createJiraIssue", "mcp__claude_ai_Atlassian__createJiraIssue"]],
