@@ -60,6 +60,21 @@ const readsEnvFile = (cmd) => cmd.split("\n").filter((part) => !NAME_ONLY.test(p
 const SECRET_NAME = String.raw`\w*(?:TOKEN|SECRET|PASSWORD|PASSWD|API_?KEY|PRIVATE_?KEY|ACCESS_?KEY|CREDENTIAL|_PAT\b|^PAT\b)\w*`;
 const GIT = String.raw`\bgit(?:\s+(?:-[Cc]\s+\S+|-c\s+\S+|--[a-z-]+=\S+))*\s+`;
 
+// Text is not a command. A heredoc fed to anything but an interpreter (cat > file <<EOF ... EOF) is text, and so is a
+// quoted string with spaces (prose such as "secrets live in .env files"). Both are dropped before the text-sensitive
+// rules run. Kept: heredocs fed to an interpreter (node, python, sh ...), the code given to node -e/-p, python -c,
+// sh/bash -c or pwsh -Command, and quoted strings without spaces (a quoted path such as ".env").
+const INTERPRETER = /\b(?:node|nodejs|python3?|py|sh|bash|zsh|dash|pwsh|powershell|perl|ruby|deno|bun|php|osascript)\b/i;
+const CODE_FLAG_BEFORE = /(?:\bnode\s+(?:-e|-p|--eval|--print)|\bpython3?\s+-c|\b(?:ba|z|da)?sh\s+-c|\b(?:pwsh|powershell)(?:\.exe)?\s+-Command|\bcmd(?:\.exe)?\s+\/c)\s*$/i;
+function withoutTextHeredocs(cmd) {
+  return cmd.replace(/(^|\n)([^\n]*?)<<-?\s*(['"]?)(\w+)\3([^\n]*)\n([\s\S]*?)\n[ \t]*\4[ \t]*(?=\n|$)/g,
+    (whole, pre, line, q, tag, rest) => (INTERPRETER.test(line) ? whole : `${pre}${line}<<HEREDOC${rest}`));
+}
+function withoutProse(cmd) {
+  const c = withoutTextHeredocs(cmd);
+  return c.replace(/'[^']*'|"(?:\\[\s\S]|[^"\\])*"/g, (q, off) => (/\s/.test(q) && !CODE_FLAG_BEFORE.test(c.slice(Math.max(0, off - 40), off)) ? "''" : q));
+}
+
 // The framework (.claude/settings*.json, hooks/, config/, validation/) changes only in a maintainer session: Claude Code
 // started by the developer with AIIDF_MAINTAINER=1. Outside one, a command part that names those paths is blocked unless
 // it only runs a framework script, reads, or stages and commits (git add/commit change no working files). Free-text
@@ -68,7 +83,7 @@ const FRAMEWORK_PATH = /(?:^|[\s"'=\/\\(<>])\.claude[\\/](?:settings(?:\.local)?
 const NO_REDIRECT_INTO_FRAMEWORK = String.raw`(?![^\n]*>\s*["']?[^\s"']*\.claude[\\/])`;
 const FRAMEWORK_READ = new RegExp(String.raw`^(?:[A-Za-z_]\w*=\S*\s+)*(?:node\s+["']?(?:\.[\\/])?\.claude[\\/](?:hooks|scripts|validation)[\\/][\w.-]+\.mjs\b|(?:cat|head|tail|less|more|grep|egrep|rg|ls|dir|wc|diff|stat|file)\b|git(?:\s+-C\s+\S+)*\s+(?:diff|log|show|status|add|commit|ls-files|blame|grep)\b)` + NO_REDIRECT_INTO_FRAMEWORK, "i");
 const frameworkWrites = (cmd) => process.env.AIIDF_MAINTAINER === "1" ? "" :
-  withoutFreeText(cmd).split(/&&|\|\||;|\||\r?\n/).map((part) => part.trim()).filter((part) => FRAMEWORK_PATH.test(part) && !FRAMEWORK_READ.test(part)).join("\n");
+  withoutProse(withoutFreeText(cmd)).split(/&&|\|\||;|\||\r?\n/).map((part) => part.trim()).filter((part) => FRAMEWORK_PATH.test(part) && !FRAMEWORK_READ.test(part)).join("\n");
 
 const input = readInput();
 const command = input.tool_input?.command ?? "";
@@ -93,10 +108,10 @@ const rules = [
   // Any command that names a .env file, whatever the program (a part that only lists or tests names is fine). The name
   // starts a token (after a space, quote, =, /, ( or a path's backslash): `process.env.X` in code and a regex such as
   // '\.env' are not files. Wildcards that can match .env (.e*, .en?, .*) count. .env.example/.sample/.template are fine.
-  [/(?:^|[\s"'=\/(<:]|(?<=[\w~.-])\\)(?:\.env(?!\.(?:example|sample|template)\b)(?:\.[A-Za-z0-9_*-]+)?(?![A-Za-z0-9_-])|\.(?:e|en|env)?[*?\[])/im, "reading .env files via the shell", (c) => readsEnvFile(byPart(c))],
+  [/(?:^|[\s"'=\/(<:]|(?<=[\w~.-])\\)(?:\.env(?!\.(?:example|sample|template)\b)(?:\.[A-Za-z0-9_*-]+)?(?![A-Za-z0-9_-])|\.(?:e|en|env)?[*?\[])/im, "reading .env files via the shell", (c) => readsEnvFile(byPart(withoutProse(c)))],
   // Secret-looking variables printed, and whole-environment dumps (printenv with or without a name, export -p,
   // node printing process.env, PowerShell env: listings). process.env.PORT in code and echo $PATH stay allowed.
-  [new RegExp(String.raw`\b(?:echo|printf|Write-Output|Write-Host|print)\b[^\n]*\$\{?(?:env:)?` + SECRET_NAME + String.raw`|\bprocess\.env(?:\.|\[\s*['"])` + SECRET_NAME, "im"), "printing a secret environment variable", byPart],
+  [new RegExp(String.raw`\b(?:echo|printf|Write-Output|Write-Host|print)\b[^\n]*\$\{?(?:env:)?` + SECRET_NAME + String.raw`|\bprocess\.env(?:\.|\[\s*['"])` + SECRET_NAME, "im"), "printing a secret environment variable", (c) => byPart(withoutTextHeredocs(c))],
   [/(?:^|\n)\s*(?:sudo\s+)?printenv\b|\bexport\s+-p\b|\bdeclare\s+-x\b|\bnode\s+(?:-p|--print|-e|--eval)\b[^\n]*\bprocess\.env\b(?!\s*(?:\.|\[|\?\.)\s*['"]?\w)|\b(?:Get-ChildItem|gci|ls|dir|Get-Item)\s+env:|\[Environment\]::GetEnvironmentVariables/im, "dumping environment variables", byPart],
   // Only env/printenv used as the command itself (line start, after | ; & or $( , or after xargs/sudo) with nothing
   // after it but a pipe, redirect or end. Checked on the command with quoted text and heredocs removed, so a grep

@@ -519,6 +519,21 @@ st("close a quick ticket from its quick stage", ["close", "--no-jira", "internal
 st("split part of a manual key", ["init", "MANUAL-20261230-001.1", "shop"], 0);
 st("split part of a manual key: close", ["close", "--abandon", "test of the key only", "--no-jira", "test of the key only"], 0);
 
+// ---- text that only mentions .env, .claude/ or repos/ paths is not a command (EPIC5 false positive) ----
+const TICKET = "cat > artifacts/SMD-1/jira-epic.md <<'EOF'\n# SMD-5\nAC2: secrets live in .env files and are never committed; copy .env.example to .env.\nUpdate repos/web/src/app.ts and document .claude/hooks/ in the README.\nRun: echo $API_KEY to check it is set.\nEOF";
+for (const c of [TICKET, "echo \"Store secrets in .env files, never in git\" >> artifacts/notes.md", "printf '%s\\n' \"copy .env.example to .env before the first run\" > artifacts/setup.md",
+  "git -C repos/shop commit -m \"docs: explain the .env setup\""]) bash(c, 0);
+for (const c of ["cat \".env\"", "cat '.env'", "node -e \"const t = require('fs').readFileSync('.env', 'utf8'); console.log(t)\"",
+  "python - <<'EOF'\nprint(open('.env').read())\nEOF", "bash -c \"cat repos/web/.env\"", "python -c \"print(open('.env').read())\"",
+  "node <<'EOF'\nrequire('fs').writeFileSync('.claude/settings.json', '{}')\nEOF"]) bash(c, 2);
+{
+  const activeFile = join(T, "artifacts", ".active"), saved = existsSync(activeFile) ? readFileSync(activeFile, "utf8") : null;
+  rmSync(activeFile, { force: true });
+  expect("stage gate: ticket text written through a heredoc is not a command", hook("stage-guard.mjs", { tool_name: "Bash", cwd: T, tool_input: { command: TICKET } }), 0);
+  expect("stage gate: an interpreter heredoc that writes a repo file is still checked", hook("stage-guard.mjs", { tool_name: "Bash", cwd: T, tool_input: { command: "python - <<'EOF'\nimport shutil\nEOF\nsed -i s/a/b/ repos/shop/src/app.ts" } }), 2);
+  if (saved === null) rmSync(activeFile, { force: true }); else writeFileSync(activeFile, saved);
+}
+
 // ---- PR review agents on GitHub: read-only-bash.mjs lets them run only a plain "gh pr view" or "gh pr diff" ----
 const ro = (input) => spawnSync("node", [join(ROOT, ".github", "pr-review", "read-only-bash.mjs")], { input, encoding: "utf8" }).status;
 const roCmd = (command) => ro(JSON.stringify({ tool_input: { command } }));

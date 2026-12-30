@@ -146,6 +146,21 @@ const READ_ONLY = new RegExp([
   String.raw`^(?:pnpm\s+(?:install|i)\s+(?:[^\n]*\s)?--frozen-lockfile|npm\s+ci)\b`,
 ].join("|"), "i");
 const HOUSEKEEPING = /^git(?:\s+-C\s+\S+)*\s+(?:checkout\s+-[bB]|switch\s+-[cC]|switch\s+[\w./-]+\s*$|checkout\s+(?!-)[\w./-]+\s*$|branch\s+(?!-[dD])[\w./-]+|add|commit|push|tag\s+-l)\b/;
+// Text is not a command. A heredoc fed to anything but an interpreter (cat > file <<EOF ... EOF) is text, and so is a
+// quoted string with spaces (prose such as "secrets live in .env files"). Both are dropped before the text-sensitive
+// rules run. Kept: heredocs fed to an interpreter (node, python, sh ...), the code given to node -e/-p, python -c,
+// sh/bash -c or pwsh -Command, and quoted strings without spaces (a quoted path such as ".env").
+const INTERPRETER = /\b(?:node|nodejs|python3?|py|sh|bash|zsh|dash|pwsh|powershell|perl|ruby|deno|bun|php|osascript)\b/i;
+const CODE_FLAG_BEFORE = /(?:\bnode\s+(?:-e|-p|--eval|--print)|\bpython3?\s+-c|\b(?:ba|z|da)?sh\s+-c|\b(?:pwsh|powershell)(?:\.exe)?\s+-Command|\bcmd(?:\.exe)?\s+\/c)\s*$/i;
+function withoutTextHeredocs(cmd) {
+  return cmd.replace(/(^|\n)([^\n]*?)<<-?\s*(['"]?)(\w+)\3([^\n]*)\n([\s\S]*?)\n[ \t]*\4[ \t]*(?=\n|$)/g,
+    (whole, pre, line, q, tag, rest) => (INTERPRETER.test(line) ? whole : `${pre}${line}<<HEREDOC${rest}`));
+}
+function withoutProse(cmd) {
+  const c = withoutTextHeredocs(cmd);
+  return c.replace(/'[^']*'|"(?:\\[\s\S]|[^"\\])*"/g, (q, off) => (/\s/.test(q) && !CODE_FLAG_BEFORE.test(c.slice(Math.max(0, off - 40), off)) ? "''" : q));
+}
+
 const tokenize = (part) => (part.match(/"[^"]*"|'[^']*'|\S+/g) ?? []).map((t) => t.replace(/^["']|["']$/g, ""));
 const looksLikePath = (t) => /[\\/]/.test(t) || /^\.{1,2}$/.test(t) || /\.[A-Za-z0-9]{1,6}$/.test(t);
 
@@ -153,7 +168,7 @@ if (input.tool_name === "Bash" || input.tool_name === "PowerShell") {
   const command = input.tool_input?.command;
   if (typeof command !== "string" || !command.trim()) process.exit(0);
   let cur = resolve(input.cwd || ROOT);
-  for (const rawPart of command.split(/&&|\|\||;|\||\r?\n/)) {
+  for (const rawPart of withoutTextHeredocs(command).split(/&&|\|\||;|\||\r?\n/)) {
     const part = rawPart.trim().replace(/^(?:[A-Za-z_][A-Za-z0-9_]*=\S*\s+)+/, "");
     if (!part) continue;
     const cd = part.match(/^(?:cd|pushd|Set-Location)\s+["']?([^"'\s]+)["']?\s*$/i);
