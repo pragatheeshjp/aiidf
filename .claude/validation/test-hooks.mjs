@@ -173,6 +173,13 @@ edit("repos/shop/src/e.ts", 2, "(epic, no story in progress) ");
 st("story-pass before review", ["story-pass", "STORY-1", "--sha", "def5678"], 2);
 st("story-start 1", ["story-start", "STORY-1", "--sha", "abc1234"], 0);
 edit("repos/shop/src/e.ts", 0, "(epic, story in progress) ");
+// epic story files go in artifacts/<EPIC>/<STORY>/, never in a second folder named after the story (EPIC4: stray jira-draft.md)
+edit("artifacts/STORY-1/jira-draft.md", 2, "(epic story file outside the epic folder) ");
+edit("artifacts/story-1/manual-checks.md", 2, "(story folder, any case) ");
+expect("stray story folder not created", existsSync(join(T, "artifacts", "STORY-1")), false);
+edit("artifacts/EPIC-1/STORY-1/manual-checks.md", 0, "(story file in the epic folder) ");
+edit("artifacts/EPIC-1/jira-draft.md", 0, "(the epic's one Jira draft) ");
+edit("artifacts/PROJ-9/plan.md", 0, "(a ticket that is not a story of the epic) ");
 st("second story while one runs", ["story-start", "STORY-2", "--sha", "abc1234"], 2);
 for (let i = 1; i <= 3; i++) st(`review round ${i}`, ["story-review", "STORY-1"], 0);
 st("review round over the limit", ["story-review", "STORY-1"], 2);

@@ -2,7 +2,8 @@
 // PreToolUse hook (matcher: Edit|Write|MultiEdit|NotebookEdit).
 // Blocks edits under repos/<project>/ unless there is an active ticket for THAT project which is either
 // plan-approved or in quick mode within its limits. Exempt paths inside a project (gate.exempt, e.g. docs/)
-// and everything outside repos/ (docs/, artifacts/, project-kit/) pass through. Exempt entries: "dir/" = a folder at the
+// and everything outside repos/ (docs/, artifacts/, project-kit/) pass through, except an epic story's file written to
+// artifacts/<STORY>/ instead of artifacts/<EPIC>/<STORY>/. Exempt entries: "dir/" = a folder at the
 // project root, "a/b.md" = that path, a bare file name = that name at the root, except names in gate.exemptAnyFolder
 // (CLAUDE.md), which match in every folder. Every block is written to the active ticket's blocks.log.
 // Exit code 2 = block (stderr is shown to Claude). Fails closed if state is unreadable.
@@ -32,6 +33,26 @@ const raw = input.tool_input?.file_path ?? input.tool_input?.notebook_path ?? ""
 if (!raw) process.exit(0);
 const target = resolve(isAbsolute(raw) ? raw : join(input.cwd || ROOT, raw));
 const lower = (p) => (process.platform === "win32" ? p.toLowerCase() : p);
+// Epic story files belong in artifacts/<EPIC>/<STORY>/: a file written to artifacts/<STORY>/ for a story of the active
+// epic is blocked (that made a second folder with the story's name). Anything unreadable here lets the write through.
+{
+  const relArt = relative(lower(ARTIFACTS), lower(target));
+  const top = relArt && !relArt.startsWith("..") && !isAbsolute(relArt) && relArt.includes(sep) ? relArt.split(sep)[0].toUpperCase() : "";
+  if (top) {
+    try {
+      const active = readFileSync(join(ARTIFACTS, ".active"), "utf8").trim();
+      const st = JSON.parse(readFileSync(join(ARTIFACTS, active, "state.json"), "utf8"));
+      if (st.mode === "epic" && top !== active.toUpperCase() && (st.stories ?? []).some((t) => t.key.toUpperCase() === top)) {
+        const story = st.stories.find((t) => t.key.toUpperCase() === top).key;
+        const file = relArt.split(sep).slice(1).join("/");
+        try { appendFileSync(join(ARTIFACTS, active, "blocks.log"), JSON.stringify({ ts: localIso(), hook: "stage-guard", rule: "epic story file outside the epic folder", detail: `artifacts/${story}/${file}`.slice(0, 200) }) + "\n"); } catch {}
+        process.stderr.write(`Blocked by the stage gate: ${story} is a story of epic ${active}, so its files go in artifacts/${active}/${story}/, not artifacts/${story}/.\n` +
+          `Write artifacts/${active}/${story}/${file} instead.${/jira-draft\.md$/i.test(file) ? ` Jira drafts in an epic: none per story; the wrap-up writes artifacts/${active}/jira-draft.md.` : ""} Do not try another way.\n`);
+        process.exit(2);
+      }
+    } catch {}
+  }
+}
 const relNative = relative(lower(REPOS), lower(target));
 if (relNative === "" || relNative.startsWith("..") || isAbsolute(relNative)) process.exit(0); // not under repos/
 const parts = relNative.split(sep);

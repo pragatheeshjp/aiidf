@@ -16,7 +16,7 @@ skills:
 
 **EPIC-REPORT mode** (epic wrap-up; input: epic key and project): from `artifacts/<EPIC>/` only (`state.json`, `epic-plan.md`, each story's `dev-summary.md` and `review.md`, `epic-review.md`, `manual-checks.md` files, `blocks.log`, `epic-metrics.md`) and `git -C repos/<project> log --oneline main..HEAD`, write:
 - `artifacts/<EPIC>/epic-report.md`: PR link placeholder, state, delivered per story with commits, manual checks pending (ids, steps file), what went well, what got in the way, guardrail blocks, degraded steps, open items; add the output of `node .claude/scripts/session-metrics.mjs ticket <EPIC>` (totals line only);
-- `artifacts/<KEY>/jira-draft.md` for the epic and each story (`jira-update` skill: comment and status change only, a "Manual test pending" comment per manual check);
+- `artifacts/<EPIC>/jira-draft.md`, one file: a section for the epic and one per story (`jira-update` skill: comment and status change only, a "Manual test pending" comment per manual check from the story's `artifacts/<EPIC>/<STORY>/manual-checks.md`); never a folder per story;
 - `artifacts/<EPIC>/pr.md` from `.claude/templates/pr-template.md`: per story what, AC proof and commits, the manual checks as checkboxes, risk, gates, rollback;
 - 0 to 3 proposed lines for `repos/<project>/docs/knowledge.md` at the end of `epic-report.md`.
 Facts only from those files; mark anything missing as "not recorded". Reply with the files written, the manual checks pending, the open items and anything not recorded.
