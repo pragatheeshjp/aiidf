@@ -79,7 +79,6 @@
       "Bash(node .claude/hooks/eng-project.mjs diff *)",
       "Bash(node .claude/scripts/knowledge-check.mjs *)",
       "Bash(node .claude/scripts/epic-metrics.mjs *)",
-      "Bash(node .claude/scripts/eng-epic-run.mjs *)",
       "Bash(node .claude/hooks/eng-state.mjs confirm-repro *)",
       "Bash(node .claude/hooks/eng-state.mjs add-story *)",
       "Bash(node .claude/hooks/eng-state.mjs story-start *)",
@@ -247,15 +246,6 @@
             "type": "command",
             "shell": "bash",
             "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/format-on-edit.mjs\""
-          }
-        ]
-      },
-      {
-        "hooks": [
-          {
-            "type": "command",
-            "shell": "bash",
-            "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/context-guard.mjs\""
           }
         ]
       }

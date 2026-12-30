@@ -36,23 +36,7 @@
     "maxReviewRounds": 3,
     "storyPrChangedLines": 800,
     "clearEveryStories": 5,
-    "branchPrefix": "epic/",
-    "runner": {
-      "description": "eng-epic-run.mjs: after the plan approval, the stories run in a chain of fresh headless sessions (CLI), each ending at the context limits below; clearEveryStories is the fallback when the runner is not used.",
-      "maxSessions": 10,
-      "maxIdleSessions": 2,
-      "sessionTimeoutMinutes": 180,
-      "permissionMode": "auto",
-      "allowedTools": ["Bash(git -C repos/* commit *)"],
-      "autocompactTokens": 300000,
-      "model": null
-    }
-  },
-  "context": {
-    "description": "context-guard.mjs: main-session context limits in tokens. Runner sessions end at softTokens after a story passes, and at hardTokens anywhere; interactive sessions get one warning per limit.",
-    "softTokens": 180000,
-    "hardTokens": 230000,
-    "repeatEvery": 5
+    "branchPrefix": "epic/"
   },
   "projectGitAllow": ["status", "diff", "log", "show", "branch", "switch", "checkout -b", "add"],
   "budgets": {
