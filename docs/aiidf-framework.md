@@ -2,7 +2,7 @@
 
 Dec 30, 2026 · @blossomnova
 
-> Exported from the live Claude Doc (https://claude.ai/artifact/SDgKmVTATnHNmdkSPbbpkJ) on 2026-12-30. The two flow diagrams appear only there; this copy keeps their captions.
+> Exported from the live Claude Doc (https://claude.ai/artifact/SDgKmVTATnHNmdkSPbbpkJ) on 2026-12-30, rev 161. The two flow diagrams appear only there; this copy keeps their captions.
 
 ## Overview
 
@@ -12,7 +12,7 @@ AIIDF (AI-Integrated Development Framework) is one git repository that holds the
 - **How it is used:** run `claude` in the AIIDF root. Each product lives as its own git clone under `repos/<project>/`, and Claude edits code there.
 - **Two ways to deliver:** a task, story or bug runs as one ticket; an **epic** gets one plan and one approval for all its stories, which are then built one by one on one branch and shipped as one PR.
 - **Design principle:** prose tells Claude how to work, and code makes sure it does. A rule that must hold every time is enforced by a hook, a permission or CI, not left to an instruction. Plan approval, for example, is something only the developer can type.
-- **Light by design:** two risk levels (STANDARD and HIGH), ten slash commands, eleven agents and a quick path for small fixes. The always-on instructions are about 6 KB, so every session starts small.
+- **Light by design:** two risk levels (STANDARD and HIGH), eleven slash commands, eight agents and a quick path for small fixes. The always-on instructions are about 6 KB, so every session starts small.
 - **Knows each product:** `product-knowledge/<project>/` holds how each product works. It stays out of every session until someone asks with `/eng-ask`, and `/eng-pr` keeps it current.
 - **Measures itself:** a context bar under the prompt, a usage line per ticket or epic, and every session’s tokens and cost saved when it ends.
 
@@ -43,7 +43,7 @@ A human merges after CI is green and reviews approve
 | 1. Start | `/eng-start <KEY> <project>` | Reads the Jira ticket. The planner agent (Opus) writes `plan.md`: acceptance criteria, open questions, risk checklist, size, file changes by slice, the proof for each acceptance criterion, rollback. If the session already worked on another ticket, Claude first asks whether to `/clear`. | started → planned |
 | 2. Size and split | (inside start) | More than 5 slices, or web, API and schema changing together, brings a split proposal: 2–4 parts cut by user-visible outcome. If agreed, `split.md` with parts KEY.1, KEY.2 in artifacts only (Jira is never changed), the original closed, part 1 started. | planned |
 | 3. Risk | (inside start) | Six triggers: auth, data, contract, money, rollback, spread. Any yes or unsure means HIGH, otherwise STANDARD. HIGH adds a Design notes section to the plan, approved with it. | planned |
-| 4. Approve | (developer types) | The developer types **approve** (HIGH: **approve by \<tech lead>**), or types the changes and Claude revises and asks again. A hook on the message records it; Claude cannot run `approve-plan` in any form. A later risk change revokes it. | plan-approved |
+| 4. Approve | (developer types) | The developer types **approve** (both risk levels), or types the changes and Claude revises and asks again. A hook on the message records it; Claude cannot run `approve-plan` in any form. A later risk change revokes it. | plan-approved |
 | 5. Implement | `/eng-implement` | One unit test per acceptance criterion, written first, then the code in `repos/<project>/`; lint, typecheck, the whole unit suite and build before each commit. An AC that needs the real database gets an integration test on the project’s one setup (the first such AC builds it, later ones reuse it; run locally, not in CI). A browser journey becomes a manual check: Claude writes the steps, records it with `manual-add` and tells you it is pending from you. A bug fix first writes a failing regression test and runs `confirm-repro`. | implementing |
 | 6. Review | `/eng-review` | Jira re-read, then one code-reviewer (Opus): Jira traceability (a Jira criterion missing from the plan is a BLOCKER), AC proof, code and security; HIGH adds its security checklist. Findings are fixed before the PR. | reviewing |
 | 7. PR | `/eng-pr` | Proposes 0–3 lines for the project’s `docs/knowledge.md`; commit, push and `gh pr create` after approval; Jira draft with a “Manual test pending” comment per manual check; the PR lists the manual checks as checkboxes; updates `product-knowledge/<project>/knowledge.md` through the knowledge agent; prints the ticket’s usage line; runs the learning step when the ticket had a hook block, a major finding, extra fix rounds or a repeated finding. | pr-open |
@@ -76,10 +76,10 @@ One epic PR · a human merges
 | Stage | What happens | Who |
 | --- | --- | --- |
 | Epic plan | The planner writes `epic-plan.md`: delivery order and dependencies, shared design, a short plan per story with its risk, size check and the proof for each AC (oversized stories split into parts KEY.1, KEY.2, never new Jira issues), and a table of the manual checks. Each story is registered with `add-story`. All open questions come in one batch. | Claude; you answer the questions |
-| Approval | You type **approve** once for the whole epic; if any story is HIGH, **approve by \<tech lead>**. A story whose plan changes later (`story-replan`) needs another approve before work on it continues. | You |
+| Approval | You type **approve** once for the whole epic, whatever the stories’ risk. A story whose plan changes later (`story-replan`) needs another approve before work on it continues. | You |
 | Story loop | For each story in order: `story-start`, a fresh developer agent implements it with the AC tests first, the story is staged and re-read from Jira (first round only), and one code-reviewer checks its Jira traceability and its staged diff (HIGH adds its security checklist), the same agent fixes findings until the story passes (no BLOCKER or MAJOR, gates green; at most 3 rounds), then commit, push to the `epic/` branch and `story-pass`. Claude then tells you which manual checks are pending from you; a check you report failed reopens the story. The stage gate allows edits only while a story is in progress, and at wrap-up once every story has passed. After the plan is approved, after every 5 stories and before the wrap-up, Claude recommends /clear; /eng-implement and /eng-review resume from the state on disk. | Claude and agents; stops only for a question, the round limit, a hook block or a plan change |
 | Wrap-up | The epic re-read from Jira, then a cross-story review (code-reviewer, EPIC mode) with its findings fixed by a developer agent (WRAPUP mode) and re-reviewed once, full verification (lint, typecheck, unit suite, build, integration tests if any), one product-knowledge update and the learning step. Then epic-metrics.mjs builds the per-story metrics table and a run timeline (every session with its agents, times, tokens and cost) from the files, and the documentation agent (EPIC-REPORT mode) writes the epic report, the Jira drafts (comments and status changes only, with a “Manual test pending” comment per manual check, approved once) and the PR body (pr.md), with usage for the epic. | Claude, a developer agent, the documentation agent and a script |
-| Epic PR | One PR, its body organised per story with links to the story’s commits, and the manual checks as checkboxes the team ticks before marking it ready. A story gets its own PR only when it is HIGH and the tech lead wants it alone, has a migration, exceeds 800 changed lines, or you ask. | `gh pr create` asks you; a human merges |
+| Epic PR | One PR, its body organised per story with links to the story’s commits, and the manual checks as checkboxes the team ticks before marking it ready. A story gets its own PR only when it is HIGH and you want it alone, has a migration, exceeds 800 changed lines, or you ask. | `gh pr create` asks you; a human merges |
 
 The main session coordinates; each story’s work happens in a fresh agent context. The EPIC2 test run still reached 300k in one session (setup and plan 136k, eight stories to 248k, wrap-up to 300k), so Claude now recommends `/clear` after the plan, after every 5 stories (`epic.clearEveryStories`) and before the wrap-up. `session-metrics.mjs context <session>` shows what filled a session’s context, by source and over time.
 
@@ -200,15 +200,15 @@ Path-scoped (7), loaded only when Claude touches matching files:
 
 | Hook | Event | Logic |
 | --- | --- | --- |
-| `protect-files.mjs` | Before Read, Edit, Write, MultiEdit, Grep | Blocks `.env*`, secrets, keys and credential folders (read and write). Blocks writes to lockfiles, `.git`, the Claude settings and hooks, and ticket state files. Blocks every reader except the knowledge-keeper agent from `product-knowledge/`. Logs each block to `artifacts/<KEY>/blocks.log` |
-| `block-destructive.mjs` | Before Bash | Blocks `rm -rf`, force push, push to `main`, hard reset, `--no-verify`, `HUSKY=0`, remote DB pushes, secret reads, dumping the environment (env or printenv as the command itself, not text in a pattern, path or quoted string), and any form of `approve-plan` or `quick` (those are the developer’s). --no-verify and HUSKY=0 count only when run: a note or commit message that mentions them passes, while sh -c, bash <\<EOF or node -e running them is blocked; ticket state files match only by their exact name (gate-audit.log passes). Stops a second ticket in one session once so Claude asks about `/clear`. Logs each block |
+| `protect-files.mjs` | Before Read, Edit, Write, MultiEdit, Grep | Blocks `.env*`, secrets, keys and credential folders (read and write). Blocks writes to lockfiles, `.git`, the Claude settings and hooks, .claude/config/, .claude/validation/ and ticket state files. Settings, hooks, config and tests open only in a maintainer session: Claude Code started with AIIDF\_MAINTAINER=1, which Claude’s own commands cannot switch on. Blocks every reader except the knowledge-keeper agent from `product-knowledge/`. Logs each block to `artifacts/<KEY>/blocks.log` |
+| `block-destructive.mjs` | Before Bash | Blocks `rm -rf`, force push, push to `main`, hard reset, `--no-verify`, `HUSKY=0`, remote DB pushes, secret reads, dumping the environment (env or printenv as the command itself, not text in a pattern, path or quoted string), and any form of `approve-plan` or `quick` (those are the developer’s). --no-verify and HUSKY=0 count only when run: a note or commit message that mentions them passes, while sh -c, bash <\<EOF or node -e running them is blocked; ticket state files match only by their exact name (gate-audit.log passes), each part of a chained command is checked on its own (a mention of eng-state.mjs no longer exempts the rest), and --output= into a state file is blocked. Stops a second ticket in one session once so Claude asks about `/clear`. Logs each block |
 | `stage-guard.mjs` | Before Edit, Write | Allows edits in `repos/<project>/` only for the active ticket’s project, after plan approval or in quick mode; for an epic while a story is in progress and its plan is approved, or at wrap-up once every story has passed; docs/, the root README.md and every CLAUDE.md are exempt; logs each block; an epic story’s files go only in artifacts/\<EPIC>/\<STORY>/ (a write to artifacts/\<STORY>/ is blocked and names the right path); a bug fix may only touch test files until `confirm-repro` |
-| `approve-prompt.mjs` | Your message | When the developer types `approve` (or `approve by <name>`), approves the active plan, an epic plan, changed epic stories or a pending quick request, and tells Claude who is recorded. Refuses a time as the approver |
+| `approve-prompt.mjs` | Your message | When the developer types `approve` (or `approve by <name>`), approves the active plan, an epic plan, changed epic stories or a pending quick request made in the same session less than 30 minutes before and after the active ticket’s last change (any other reply withdraws it), and tells Claude who is recorded. Refuses a time as the approver |
 | `jira-guard.mjs` | Before any Atlassian tool, whatever the server is called | Jira is read, commented on and moved between statuses only. Reads pass; a comment or status change needs an approved jira-draft.md; creating, editing, linking, logging work and deleting are blocked, also inside executeWrite. Logs each block |
 | `format-on-edit.mjs` | After Edit, Write | Runs Prettier on the edited file |
 | `notify.mjs` | Notification | Desktop notification when Claude waits for input |
 | `session-log.mjs` | Session end | Saves the session’s tokens, cost, context and agent figures to `artifacts/metrics/sessions.jsonl`, in the background (no tokens); times in the machine’s time zone |
-| `eng-state.mjs` | Script (not an event) | The only way to change ticket state. Tickets: init, request-quick, set-risk, confirm-repro, revoke-plan, close (refuses while manual checks are open). Epics: `init --type epic`, `add-story` (part keys such as KEY.1 allowed), `story-start`, `story-review` (refuses a fourth round), `story-pass`, `story-replan`. Manual checks: `manual-add`, `manual-result` (records the result the developer reports; a failed check reopens its story). audit.log names the story for every story and manual-check step; every timestamp carries the local time-zone offset (2026-12-29T21:53:35+05:30) |
+| `eng-state.mjs` | Script (not an event) | The only way to change ticket state. Tickets: init, request-quick, set-risk (an epic cannot go below its highest story’s risk), confirm-repro, revoke-plan, close (refuses while manual checks are open). Epics: `init --type epic`, `add-story` (part keys such as KEY.1 allowed), `story-start`, `story-review` (refuses a fourth round), `story-pass`, `story-replan`. Manual checks: `manual-add`, `manual-result` (records the result the developer reports; a failed check reopens its story). audit.log names the story for every story and manual-check step; every timestamp carries the local time-zone offset (2026-12-29T21:53:35+05:30) |
 | `eng-project.mjs` | Script | Registers a project, copies the kit, writes its git rules to local settings, creates its knowledge folder; diff compares a project with the current kit (read-only) |
 
 ### Config, templates and support
@@ -217,7 +217,7 @@ Path-scoped (7), loaded only when Claude touches matching files:
 | --- | --- |
 | `config/framework-config.json` | Stages, folder names, edit-gate exemptions (`docs/`, `README.md`, `CLAUDE.md`; CLAUDE.md also in every folder), knowledge staleness thresholds, quick limits, epic limits (3 review rounds per story, a story PR over 800 changed lines, /clear recommended every 5 stories, `epic/` branches), size budgets |
 | `config/risk.json` | The six risk triggers and the HIGH/STANDARD rule |
-| `config/gates.json` | Gates (v2.4.0): one proof per AC (unit test, integration test on the one setup when the AC needs the real database, or manual end-to-end check) and no coverage targets; checks on every ticket (lint, typecheck, unit suite, build, CI; integration tests locally when used); human reviewers 1/2; the AI review per level; the Jira rule; what is never automatic |
+| `config/gates.json` | Gates (v2.5.0): one proof per AC (unit test, integration test on the one setup when the AC needs the real database, or manual end-to-end check) and no coverage targets; checks on every ticket (lint, typecheck, unit suite, build, CI; integration tests locally when used); plan approval by the developer and one human reviewer at both risk levels; the AI review per level; the Jira rule; what is never automatic |
 | `templates/` | Plan (with Size section), epic plan, design, ADR, bug analysis, review, test evidence, PR, release and knowledge templates |
 | `schemas/` | Frontmatter schema the validator checks against |
 | `scripts/doctor.mjs` | Machine and workspace health check (tools, hooks, and per project: install, Node against .nvmrc, kit drift, knowledge staleness) behind `/eng-doctor` |
@@ -226,7 +226,7 @@ Path-scoped (7), loaded only when Claude touches matching files:
 | `scripts/epic-metrics.mjs` | Per-story metrics table for an epic (start and pass times, review rounds, finding counts, manual checks, blocks, commits) from state.json, audit.log, the reviews, blocks.log and git; costs no tokens; a run timeline lists every session of the epic with its agents, start and end times, tokens and cost; --write saves epic-metrics.md |
 | `scripts/statusline.mjs` | The context bar under the prompt: green below 40%, yellow to 70%, red above, plus ticket, model and session cost |
 | `validation/check-framework.mjs` | Checks frontmatter, links and size budgets |
-| `validation/test-hooks.mjs` | 231 payload tests for the hooks and state machine, including the epic flow and its wrap-up window, manual checks, the env rule, the Jira guard, the kit drift check, the knowledge staleness check, epic metrics and its run timeline, the context report, the epic story-folder guard and the block-destructive false-positive cases |
+| `validation/test-hooks.mjs` | 261 payload tests for the hooks and state machine, including the epic flow and its wrap-up window, manual checks, the env rule, the Jira guard, the kit drift check, the knowledge staleness check, epic metrics and its run timeline, the context report, the epic story-folder guard and the block-destructive false-positive cases |
 
 ## project-kit, repos, product-knowledge, artifacts and docs
 
@@ -307,14 +307,14 @@ Safety comes in four layers, from the instruction Claude reads to the check GitH
 
 |  | STANDARD | HIGH |
 | --- | --- | --- |
-| Plan approved by | Developer | Tech lead |
-| Human reviewers | 1 | 2 |
+| Plan approved by | Developer | Developer |
+| Human reviewers | 1 | 1 |
 | Tests | One proof per AC: a unit test, an integration test on the one setup when the AC needs the real database, or a manual end-to-end check the team runs | Same |
 | Design notes | Not required | A section in the plan, approved with it |
 | AI review | One code-reviewer (Jira traceability, code and security) | Code-reviewer plus its HIGH security checklist |
 | Extra | One-line rollback | Documented rollback, human security look |
 
-**Checking the framework itself.** `/eng-doctor` checks the machine and warns about drift in shared config. `check-framework.mjs` validates structure and size budgets, and `test-hooks.mjs` replays 231 payloads against the hooks and state machine. Every hook block lands in the ticket’s `blocks.log`, and `/eng-pr` turns repeated or false blocks into proposed rule changes. Framework changes go through a PR owned by CODEOWNERS.
+**Checking the framework itself.** `/eng-doctor` checks the machine and warns about drift in shared config. `check-framework.mjs` validates structure and size budgets, and `test-hooks.mjs` replays 261 payloads against the hooks and state machine. Every hook block lands in the ticket’s `blocks.log`, and `/eng-pr` turns repeated or false blocks into proposed rule changes. Framework changes go through a PR owned by CODEOWNERS.
 
 ## Quick reference
 
@@ -333,7 +333,7 @@ Safety comes in four layers, from the instruction Claude reads to the check GitH
 | Deliver a whole epic | `/eng-start SMD-1 my-product`, answer the question batch, then `approve` |
 | Start or resume a task, story or bug | `/eng-start SMD-12 my-product` |
 | Start from a requirement without Jira | `/eng-start manual: <text> my-product` (an epic: add `--epic`) |
-| Approve the plan | `approve` (HIGH: `approve by <tech lead>`), or type what to change |
+| Approve the plan | `approve` (both risk levels), or type what to change |
 | Fix something tiny | `/eng-quick SMD-13 my-product`, then `approve` |
 | Build after plan approval, or resume an epic’s story loop | `/eng-implement` |
 | Review before the PR | `/eng-review` |

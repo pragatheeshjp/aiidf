@@ -8,7 +8,7 @@ One ticket, one project, one branch, one pull request. Claude Code does the prep
 flowchart TD
   J[Jira story] --> ST["/eng-start<br>read ticket, find gaps, plan, risk level"]
   ST --> Q{{Developer answers open questions}}
-  Q --> AP{{Developer approves the plan<br>tech lead for HIGH risk}}
+  Q --> AP{{Developer approves the plan}}
   AP --> IM["/eng-implement<br>branch, tests first, code, verify"]
   IM --> CM{{Developer approves commits}}
   CM --> RV["/eng-review<br>one code-reviewer"]
@@ -32,7 +32,7 @@ Double-braced boxes are human decisions.
 | 2 | Claude analyses the story and acceptance criteria | `jira-read` skill, `planner` agent | Atlassian MCP (read) | |
 | 3 | Claude identifies missing requirements and ambiguities | Open questions in `plan.md`, asked in one batch | planner | answers the questions |
 | 4 | Claude proposes a technical implementation plan | `plan.md`: approach, changes, tests, risk checklist | planner, `solution-planning` | |
-| 5 | Developer reviews and approves the plan | the developer types `approve` (HIGH: `approve by <tech lead>`); `approve-prompt.mjs` records it | stage gate opens | **yes** (tech lead for HIGH) |
+| 5 | Developer reviews and approves the plan | the developer types `approve` (both risk levels); `approve-prompt.mjs` records it | stage gate opens | **yes** |
 | 6 | Claude implements the changes | `/eng-implement`, slice by slice | path-scoped rules, format hook | approves commits |
 | 7 | Claude proves each acceptance criterion | One unit test per AC, written first; an AC that needs the real database gets an integration test on the project's one setup (built once, then reused); a browser journey becomes a manual check (steps, Jira comment, "pending from you") | `testing` skill, `manual-add` | runs the manual checks |
 | 8 | Testing executes the relevant test suites | AC tests per slice; the whole unit suite, lint, typecheck and build before each commit | `testing` skill | reports manual results |
@@ -57,7 +57,7 @@ Double-braced boxes are human decisions.
 - **Epic:** `/eng-start <EPIC>` plans every story in one `epic-plan.md` and asks for one approval. The stories are then delivered one at a time on one `epic/` branch, each by a fresh developer agent so the main session stays small: implement (one unit test per AC; manual checks handed to the developer), review the story's own diff with the one code-reviewer until it passes (before the first round the story is re-read from Jira and its criteria traced to the plan) (BLOCKER and MAJOR fixed, gates green, at most 3 rounds), commit and push. A cross-story review (code-reviewer, EPIC mode), one knowledge update, the Jira comments (including "Manual test pending" per manual check) and one PR for the whole epic follow. A manual check the developer reports failed reopens its story (`manual-result`); `close` refuses while checks are open. State per story lives in the epic's `state.json` (`add-story`, `story-start`, `story-review`, `story-pass`, `story-replan`, `manual-add`, `manual-result`); the stage gate allows edits only while a story is in progress, and at wrap-up once every story has passed (to fix the epic review's findings). Each story is staged before its review, so the reviewer sees it with `git diff --cached <start SHA>`. Details: the `epic-delivery` skill.
 - **Epic context:** Claude recommends `/clear` after the plan is approved, after every 5 stories (`epic.clearEveryStories`) and before the wrap-up; all state is on disk and `/eng-implement` and `/eng-review` resume from it. At wrap-up a developer agent (WRAPUP mode) fixes the epic review's findings, `epic-metrics.mjs` builds the per-story metrics table and the run timeline (every session of the epic with its agents, times, tokens and cost) from the files, and the documentation agent (EPIC-REPORT mode) writes the report, Jira drafts and PR body. `node .claude/scripts/session-metrics.mjs context <session>` shows what filled a session's context.
 - **Bug:** `/eng-start` runs the `bug-analyzer` first; the fix starts from a failing regression test.
-- **HIGH risk:** a Design notes section in the plan, approved with it; the reviewer's HIGH security checklist; two human reviewers; the tech lead approves the plan.
+- **HIGH risk:** a Design notes section in the plan, approved with it; the reviewer's HIGH security checklist; the developer approves the plan and one human reviews the PR, as for STANDARD.
 - **Small fix:** `/eng-quick` (at most 5 files; no schema, auth, money or CI changes); review, PR and CI still apply.
 - **Scope changes after approval:** `revoke-plan`, revise the plan, approve again.
 - **AI review comments on the PR:** `/eng-fix-review <PR-number>` reads the findings, verifies each against the code and fixes only the ones the developer approves. Human review and CI still apply.

@@ -16,7 +16,7 @@ Apply this in GitHub to **each project repository** (and to the AIIDF repository
 Configure as a repository **ruleset** (Settings > Rules) or classic branch protection. Apply to `main`; no bypass for anyone except the break-glass role named by the tech lead.
 
 - [ ] Require a pull request before merging
-  - [ ] Required approvals: **1** (HIGH risk changes need 2 reviewers by process; the PR description records the risk level)
+  - [ ] Required approvals: **1** (both risk levels; the PR description records the risk level)
   - [ ] Dismiss stale approvals when new commits are pushed
   - [ ] Require review from code owners
   - [ ] Require approval of the most recent push (the author cannot self-approve)

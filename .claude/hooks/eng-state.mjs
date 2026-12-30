@@ -103,6 +103,10 @@ function fresh(key, extra) {
   return { key, type: "feature", mode: "full", stage: "started", status: "open", risk: null, planApproved: false, approvedBy: null, approvedAt: null, createdAt: now(), updatedAt: now(), ...extra };
 }
 
+// A pending quick-mode request is valid only for the developer's very next reply (approve-prompt.mjs); any other
+// ticket step drops it, so a stale request can never capture a later "approve".
+const clearPending = () => { try { unlinkSync(join(ARTIFACTS, ".pending-quick.json")); } catch {} };
+
 const [cmd, ...args] = process.argv.slice(2);
 
 switch (cmd) {
@@ -116,6 +120,7 @@ switch (cmd) {
     mkdirSync(dirOf(key), { recursive: true });
     save(fresh(key, { type, project, ...(type === "epic" ? { mode: "epic", stories: [], currentStory: null } : {}) }), "init", null);
     setActive(key);
+    clearPending();
     console.log(`initialised ${key} (${type}) for project ${project}; active ticket set; edits under repos/${project} are blocked until the plan is approved`);
     break;
   }
@@ -129,6 +134,7 @@ switch (cmd) {
     mkdirSync(dirOf(key), { recursive: true });
     save(fresh(key, { type: "chore", project, mode: "quick", stage: "quick", risk: "STANDARD", quickReason: reason, approvedBy: (flag(args, "--approver") ?? "").trim() || userInfo().username, approvedVia: flag(args, "--via") ?? "command", approvedAt: now() }), "quick", null);
     setActive(key);
+    clearPending();
     console.log(`${key}: quick mode granted by ${userInfo().username} for project ${project} (max ${cfg.quick.maxFiles} files; no schema, auth, money or workflow changes)`);
     break;
   }
@@ -140,7 +146,7 @@ switch (cmd) {
     if (reason.length < 10) fail('request-quick needs --reason "<why this is a small fix>" (at least 10 characters)');
     if (existsSync(fileOf(key))) fail(`${key} already has state; quick mode is only for new tickets`);
     mkdirSync(ARTIFACTS, { recursive: true });
-    writeFileSync(join(ARTIFACTS, ".pending-quick.json"), JSON.stringify({ key, project, reason, at: now() }) + "\n");
+    writeFileSync(join(ARTIFACTS, ".pending-quick.json"), JSON.stringify({ key, project, reason, at: now(), session: process.env.CLAUDE_CODE_SESSION_ID || null }) + "\n");
     console.log(`${key}: quick mode requested for project ${project}. The developer grants it by typing: approve`);
     break;
   }
@@ -173,6 +179,9 @@ switch (cmd) {
     const level = args[0];
     if (!LEVELS.includes(level)) fail(`unknown risk level "${level}" (valid: ${LEVELS.join(", ")})`);
     if (s.mode === "quick" && level !== "STANDARD") fail('a HIGH risk change cannot use quick mode; run "promote" and plan it');
+    // An epic's level is its highest story's level: it cannot be set below that.
+    const highStory = s.mode === "epic" ? (s.stories ?? []).find((t) => t.risk === "HIGH") : null;
+    if (highStory && level !== "HIGH") fail(`${s.key}: story ${highStory.key} is HIGH, so the epic stays HIGH (change the story's risk instead)`);
     const from = s.stage;
     const changed = s.risk !== level;
     s.risk = level;
@@ -190,9 +199,11 @@ switch (cmd) {
     const changed = s.mode === "epic" && s.planApproved ? (s.stories ?? []).filter((t) => t.needsApproval) : [];
     if (changed.length) {
       const approverC = (flag(args, "--approver") ?? "").trim();
-      if (changed.some((t) => t.risk === "HIGH") && !approverC) fail(`a changed HIGH story needs approval by "${gates.levels.HIGH.plan_approval}": approve by <name>`);
+      const namedC = changed.find((t) => (gates.levels[t.risk]?.plan_approval ?? "developer") !== "developer");
+      if (namedC && !approverC) fail(`changed story ${namedC.key} needs approval by "${gates.levels[namedC.risk].plan_approval}": approve by <name>`);
       for (const t of changed) Object.assign(t, { needsApproval: false, approvedBy: approverC || userInfo().username, approvedAt: now() });
       save(s, "approve-plan", s.stage);
+      clearPending();
       console.log(`${s.key}: changed stories approved (${changed.map((t) => t.key).join(", ")}) by ${approverC || userInfo().username}`);
       break;
     }
@@ -210,6 +221,7 @@ switch (cmd) {
     const from = s.stage;
     Object.assign(s, { planApproved: true, approvedBy: approver || userInfo().username, approvedVia: flag(args, "--via") ?? "command", approvedAt: now(), stage: "plan-approved" });
     save(s, "approve-plan", from);
+    clearPending();
     console.log(`${s.key}: plan approved by ${s.approvedBy}; edits under repos/${s.project} are now allowed`);
     break;
   }
@@ -236,7 +248,7 @@ switch (cmd) {
     s.stories ??= [];
     if (s.stories.some((t) => t.key === key)) fail(`${key} is already in ${s.key}`);
     s.stories.push({ key, title: (flag(args, "--title") ?? "").trim(), risk, status: "planned", startSha: null, endSha: null, rounds: 0, needsApproval: !!s.planApproved });
-    // The epic's level is its highest story's level; HIGH means the tech lead approves the epic plan.
+    // The epic's level is its highest story's level (HIGH adds design notes and the reviewer's security checklist).
     s.risk = s.stories.some((t) => t.risk === "HIGH") ? "HIGH" : "STANDARD";
     save(s, "add-story", s.stage);
     console.log(`${s.key}: story ${key} (${risk}) added; epic risk ${s.risk}${s.planApproved ? "; it needs the developer's approval before work starts" : ""}`);
@@ -338,6 +350,7 @@ switch (cmd) {
     const s = load(args[0]);
     if (s.status === "closed") fail(`${s.key} is closed`);
     setActive(s.key);
+    clearPending();
     console.log(`active ticket: ${s.key} (project ${s.project}, ${s.mode}, ${s.stage})`);
     break;
   }

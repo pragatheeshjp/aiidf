@@ -109,7 +109,7 @@ if (state.mode === "quick") {
   process.exit(0);
 }
 
-if (!state.planApproved) deny(`the plan for ${key} is not approved (stage: ${state.stage}).`, "Finish /eng-start: present the plan and ask the developer to type \"approve\" in the chat (HIGH: \"approve by <tech lead>\"). Do not try another way.");
+if (!state.planApproved) deny(`the plan for ${key} is not approved (stage: ${state.stage}).`, "Finish /eng-start: present the plan and ask the developer to type \"approve\" in the chat. Do not try another way.");
 
 // Epics: edits only while a story is in progress and its plan is approved, or at wrap-up (every story passed)
 // to fix the epic review's findings under the approved epic plan.

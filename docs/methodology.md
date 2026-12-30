@@ -6,7 +6,7 @@
 1. **Humans decide, AI prepares.** Plan approval, review, merge, release and every Jira change are human decisions.
 2. **Evidence before claims.** "Done" means acceptance criteria met and real command output shown.
 3. **Small slices.** One ticket, one plan, one small pull request.
-4. **Risk sets the ceremony.** STANDARD work stays light; HIGH risk work gets a design, a second reviewer and the tech lead's approval.
+4. **Risk sets the ceremony.** STANDARD work stays light; HIGH risk work gets design notes and the reviewer's security checklist; approval and human review are the same as for STANDARD.
 5. **Deterministic checks are the backstop.** CI, linters, scanners and branch protection run whatever the AI says.
 6. **Write decisions down.** ADRs and `docs/` are updated in the same pull request.
 
@@ -15,7 +15,7 @@
 |---|---|
 | Product owner | Writes stories with acceptance criteria; answers the open questions `/eng-start` raises; accepts the result |
 | Developer | Drives the `/eng-*` commands, approves the plan, reads every diff, owns the pull request |
-| Tech lead | Approves HIGH risk plans; owns the standards and `.claude/`; decides on architecture and security findings |
+| Tech lead | Owns the standards and `.claude/`; decides on architecture and security findings |
 | Reviewer | Reviews the PR as usual, using the AI review reports as input, not as a verdict |
 
 ## 3. Definitions

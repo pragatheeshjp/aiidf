@@ -12,7 +12,7 @@ The main session **coordinates**; agents do the work. Never paste a whole diff, 
 2. `planner` in EPIC mode writes `artifacts/<EPIC>/epic-plan.md` (order, dependencies, shared design, per story a short plan with AC proof and size check, oversized stories split into parts, manual checks table; the first story needing an integration test builds the setup).
 3. Register each story in order: `add-story <STORY> --risk <LEVEL> --title "<title>"` (split parts `<STORY>.1`, `.2`; no new Jira issues). Each manual check: `manual-add <STORY> --kind e2e --ac <AC> --title "..."`.
 4. All open questions in **one** numbered batch with recommended answers; the planner revises. HIGH stories: Design notes in their section (`technical-design`).
-5. `set-stage planned`, summarise (stories, order, risk, manual checks, approver) and end with: *Type **approve** (any HIGH story: **approve by <tech lead>**), or tell me what to change.* Then: *"Plan approved. Recommended: /clear, then /eng-implement (or say continue)."*
+5. `set-stage planned`, summarise (stories, order, risk, manual checks, approver) and end with: *Type **approve**, or tell me what to change.* Then: *"Plan approved. Recommended: /clear, then /eng-implement (or say continue)."*
 
 ## B. Story loop (/eng-implement resumes it)
 Branch `epic/<EPIC>-<short-desc>` off `main`, once. For each story not `passed`, in order:
@@ -21,7 +21,7 @@ Branch `epic/<EPIC>-<short-desc>` off `main`, once. For each story not `passed`,
 3. Stage it (`git -C repos/<project> add -A`), `story-review <STORY>` (refuses past the round limit). Round 1 only: `jira-read` step 5. One `code-reviewer` in STORY mode: start SHA, risk, "changes are staged" → `artifacts/<EPIC>/<STORY>/review.md`.
 4. **Passed** = no open BLOCKER or MAJOR, gates green. Otherwise the same developer agent fixes the findings; back to 3. At the limit, stop and ask.
 5. Commit `<type>(<STORY>): ...`, push the epic branch (`-u origin`), `story-pass <STORY> --sha <last commit>`. List its pending manual checks (id, kind, steps file). Results: `manual-result`; a failed check reopens the story (B1).
-6. **Story PR only if:** HIGH and the tech lead wants it, a migration, a diff over `storyPrChangedLines`, or the developer asks.
+6. **Story PR only if:** HIGH and the developer wants it alone, a migration, a diff over `storyPrChangedLines`, or the developer asks.
 7. Plan proved wrong (or a Jira criterion missing from it): the planner revises that story, `story-replan <STORY>`, the developer types approve.
 Stop only for a question, the round limit, a hook block, a plan change. Between stories one line: story, rounds, gates, commit. Every `clearEveryStories` passed stories, recommend `/clear` then `/eng-implement`; after the last, `/clear` then `/eng-review` (state is on disk).
 

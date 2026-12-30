@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// PreToolUse hook (matcher: Read|Edit|Write).
+// PreToolUse hook (matcher: Read|Edit|Write|MultiEdit|Grep).
 // Blocks access to secrets and edits to protected files. Exit code 2 = block, stderr is shown to Claude.
 import { readFileSync, appendFileSync } from "node:fs";
 import { join, resolve, dirname } from "node:path";
@@ -50,7 +50,9 @@ const secretRules = [
 const writeRules = [
   [/(^|\/)(package-lock\.json|pnpm-lock\.yaml|yarn\.lock)$/.test(p), "lockfiles (change them via the package manager)"],
   [/(^|\/)\.git(\/|$)/.test(p), ".git internals"],
-  [/(^|\/)\.claude\/(settings(\.local)?\.json|hooks\/)/.test(p), "Claude Code settings and hooks (change via a reviewed PR)"],
+  // The guards, their config and their tests. Open only in a maintainer session: Claude Code started by the developer
+  // with AIIDF_MAINTAINER=1 in its environment, which Claude's own commands cannot set for the hooks.
+  [/(^|\/)\.claude\/(settings(\.local)?\.json|hooks\/|config\/|validation\/)/.test(p) && process.env.AIIDF_MAINTAINER !== "1", "Claude Code settings, hooks, framework config and tests (a maintainer session only: start Claude Code with AIIDF_MAINTAINER=1, change via a reviewed PR)"],
   [/(^|\/)artifacts\/(\.active|\.session-ticket\.json|\.pending-quick\.json|[^/]+\/(state\.json|audit\.log|blocks\.log|quick-files\.json))$/.test(p), "ticket state files (change them only with node .claude/hooks/eng-state.mjs)"],
   // A script that runs the developer-only decisions would get round the Bash hook.
   [/\.(m?js|cjs|ts|sh|ps1|py|bat|cmd)$/.test(p) && !/(^|\/)\.claude\/validation\/test-hooks\.mjs$/.test(p) && /eng-state[\s\S]*(?<![\w-])(approve-plan|quick)(?![\w-])/.test(String(input.tool_input?.content ?? input.tool_input?.new_string ?? "")), "a script that approves a plan or grants quick mode (the developer runs those)"],

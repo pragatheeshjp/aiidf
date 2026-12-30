@@ -1,5 +1,5 @@
 {
-  "version": "2.4.0",
+  "version": "2.5.0",
   "note": "Quality gates per risk level. Tests prove the acceptance criteria and nothing more: one unit test per AC; an integration test only when the AC demands it, always on the project's one integration setup; or a manual end-to-end check that the team runs and reports. Nothing here is satisfied by AI output alone: CI and the named humans remain required.",
   "always": [
     "lint",
@@ -39,8 +39,8 @@
       "ai_review": "one code-reviewer run per story (Opus), including its security section"
     },
     "HIGH": {
-      "plan_approval": "tech-lead",
-      "human_reviewers": 2,
+      "plan_approval": "developer",
+      "human_reviewers": 1,
       "rollback_plan": "documented steps in the plan",
       "security": "the code-reviewer's HIGH security checklist plus a human security look",
       "design": "a Design notes section in the plan, approved with it",

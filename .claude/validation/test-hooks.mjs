@@ -18,8 +18,10 @@ writeFileSync(join(T, "repos", "shop", "tests", "cart.test.ts"), "// regression 
 
 let pass = 0;
 const failures = [];
-const hook = (name, input) => spawnSync("node", [join(T, ".claude", "hooks", name)], { input: JSON.stringify(input), encoding: "utf8", env: { ...process.env, CLAUDE_PROJECT_DIR: T } }).status;
-const state = (...args) => spawnSync("node", [join(T, ".claude", "hooks", "eng-state.mjs"), ...args], { encoding: "utf8" });
+// Hooks run as in a normal (non-maintainer) session unless a test sets AIIDF_MAINTAINER; eng-state runs as session "s9".
+const hook = (name, input, env = {}) => spawnSync("node", [join(T, ".claude", "hooks", name)], { input: JSON.stringify(input), encoding: "utf8", env: { ...process.env, CLAUDE_PROJECT_DIR: T, AIIDF_MAINTAINER: "", ...env } }).status;
+const stateAs = (session, ...args) => spawnSync("node", [join(T, ".claude", "hooks", "eng-state.mjs"), ...args], { encoding: "utf8", env: { ...process.env, CLAUDE_CODE_SESSION_ID: session } });
+const state = (...args) => stateAs("s9", ...args);
 function expect(label, got, want) {
   if (got === want) pass++;
   else failures.push(`${label}: expected ${want}, got ${got}`);
@@ -43,6 +45,17 @@ for (const c of ["export HUSKY=0 && git commit -m x", "HUSKY=\"0\" git commit -m
   "bash <<'EOF'\ngit commit -m x --no-verify\nEOF"]) bash(c, 2);
 for (const c of ["node .claude/hooks/eng-state.mjs story-pass S-7 --sha 13e2d55 && echo \"- S-7: reviewer had HUSKY=0 refused\" >> artifacts/E-1/notes.md",
   "git commit -m \"docs: never use --no-verify\"", "cat <<'EOF' > artifacts/E-1/pr.md\nThe hook refuses --no-verify and HUSKY=0.\nEOF"]) bash(c, 0);
+// state files: a mention of eng-state.mjs no longer exempts the whole command (review B1)
+for (const c of ["node .claude/hooks/eng-state.mjs status; echo '{}' > artifacts/PROJ-1/state.json", "node .claude/hooks/eng-state.mjs status > artifacts/PROJ-1/state.json",
+  "node .claude/hooks/eng-state.mjs status && cp x.json artifacts/PROJ-1/state.json", "git -C repos/web log -1 --format=x --output=../../artifacts/PROJ-1/state.json"]) bash(c, 2);
+for (const c of ["node .claude/hooks/eng-state.mjs status && cat artifacts/PROJ-1/state.json", "node .claude/hooks/eng-state.mjs status | head -5"]) bash(c, 0);
+// the guards' config and tests open only in a maintainer session (review N7)
+const pw = (file, env) => hook("protect-files.mjs", { tool_name: "Write", cwd: T, tool_input: { file_path: join(T, file), content: "x" } }, env);
+for (const f of [".claude/config/framework-config.json", ".claude/validation/test-hooks.mjs", ".claude/settings.json", ".claude/hooks/stage-guard.mjs"]) {
+  expect(`write ${f} blocked outside a maintainer session`, pw(f), 2);
+  expect(`write ${f} allowed in a maintainer session`, pw(f, { AIIDF_MAINTAINER: "1" }), 0);
+}
+expect("reading the framework config stays allowed", hook("protect-files.mjs", { tool_name: "Read", cwd: T, tool_input: { file_path: join(T, ".claude/config/gates.json") } }), 0);
 // state files: whole names only (EPIC4 false positive: gate-audit.log)
 for (const c of ["echo x > artifacts/E-1/audit.log", "echo {} >> artifacts/E-1/state.json", "cp x.json artifacts/E-1/state.json", "rm artifacts/E-1/blocks.log"]) bash(c, 2);
 for (const c of ["cd repos/shop && pnpm audit --audit-level high > ../../artifacts/E-1/S-8/gate-audit.log 2>&1", "cp report.json artifacts/E-1/S-8/my-state.json",
@@ -120,7 +133,7 @@ st("confirm-repro", ["confirm-repro", "--test", "tests/cart.test.ts"], 0);
 edit("repos/shop/src/cart.ts", 0, "(bugfix after repro) ");
 st("set-risk HIGH revokes approval", ["set-risk", "HIGH"], 0);
 edit("repos/shop/src/cart.ts", 2, "(approval revoked) ");
-st("HIGH approve without approver", ["approve-plan"], 2);
+st("HIGH approve without a named approver (plain approve for both levels)", ["approve-plan"], 0);
 writeFileSync(join(T, "artifacts", "PROJ-2", "jira-draft.md"), "Fixed, PR #1\n");
 st("close with Jira draft", ["close"], 0);
 
@@ -142,19 +155,46 @@ expect("prompt hook never blocks", say("approve"), 0);
 expect("typed approve approves", ticket("PROJ-4").planApproved, true);
 expect("approval recorded as typed", ticket("PROJ-4").approvedVia, "prompt");
 planned("PROJ-5", "HIGH");
-say("approve");
-expect("HIGH needs a named approver", ticket("PROJ-5").planApproved, false);
 say("approve by end of day");
 expect("'approve by end of day' is refused", ticket("PROJ-5").planApproved, false);
 say("approve by tomorrow");
 expect("'approve by tomorrow' is refused", ticket("PROJ-5").planApproved, false);
+say("approve");
+expect("HIGH plan approved by a plain approve", ticket("PROJ-5").planApproved, true);
+planned("PROJ-10", "HIGH");
 say("approve by Priya");
-expect("HIGH approve by name", ticket("PROJ-5").approvedBy, "Priya");
+expect("approve by <name> still records the name", ticket("PROJ-10").approvedBy, "Priya");
 bash("node .claude/hooks/eng-state.mjs request-quick PROJ-6 shop --reason 'typo in the footer text'", 0);
 st("request-quick", ["request-quick", "PROJ-6", "shop", "--reason", "typo in the footer text"], 0);
 say("Approve.");
 expect("typed approve grants pending quick mode", ticket("PROJ-6").mode, "quick");
 expect("pending file is protected", hook("protect-files.mjs", { tool_name: "Write", cwd: T, tool_input: { file_path: join(T, "artifacts", ".pending-quick.json"), content: "{}" } }), 2);
+// a quick request counts only for the developer's very next reply (review B2: a stale request captured a later approve)
+const pendingPath = join(T, "artifacts", ".pending-quick.json");
+st("request-quick before another ticket", ["request-quick", "PROJ-11", "shop", "--reason", "typo in the header copy"], 0);
+planned("PROJ-12", "STANDARD");
+expect("init drops a pending quick request", existsSync(pendingPath), false);
+say("approve");
+expect("approve goes to the active plan, not the old request", ticket("PROJ-12").planApproved, true);
+expect("no quick mode for the old request", existsSync(join(T, "artifacts", "PROJ-11", "state.json")), false);
+planned("PROJ-13", "STANDARD");
+writeFileSync(pendingPath, JSON.stringify({ key: "PROJ-14", project: "shop", reason: "typo in the header copy", at: new Date(Date.now() - 3600000).toISOString(), session: "s9" }) + "\n");
+say("approve");
+expect("an old quick request is dropped", existsSync(join(T, "artifacts", "PROJ-14", "state.json")), false);
+expect("an old quick request does not block the plan approval", ticket("PROJ-13").planApproved, true);
+expect("request-quick from another session", stateAs("other", "request-quick", "PROJ-15", "shop", "--reason", "typo in the header copy").status, 0);
+say("approve");
+expect("a quick request from another session is dropped", existsSync(join(T, "artifacts", "PROJ-15", "state.json")), false);
+st("request-quick then the developer says no", ["request-quick", "PROJ-16", "shop", "--reason", "typo in the header copy"], 0);
+say("no, plan it properly");
+expect("any other reply withdraws the quick request", existsSync(pendingPath), false);
+say("approve");
+expect("a withdrawn quick request is not granted later", existsSync(join(T, "artifacts", "PROJ-16", "state.json")), false);
+st("request-quick again", ["request-quick", "PROJ-17", "shop", "--reason", "typo in the header copy"], 0);
+hook("approve-prompt.mjs", { session_id: "s9", prompt: "<task-notification>agent done</task-notification>" });
+expect("a notification does not withdraw the quick request", existsSync(pendingPath), true);
+say("approve");
+expect("the very next reply still grants quick mode", ticket("PROJ-17").mode, "quick");
 
 // ---- epics: one plan and one approval, then one story at a time ----
 const epic = () => JSON.parse(readFileSync(join(T, "artifacts", "EPIC-1", "state.json"), "utf8"));
@@ -196,9 +236,9 @@ st("add HIGH story after approval", ["add-story", "STORY-3", "--risk", "HIGH"], 
 expect("story added after approval needs approval", story("STORY-3").needsApproval, true);
 st("start unapproved story", ["story-start", "STORY-3", "--sha", "def5678"], 2);
 say("approve");
-expect("changed HIGH story needs a named approver", story("STORY-3").needsApproval, true);
-say("approve by Priya");
-expect("changed HIGH story approved by name", story("STORY-3").approvedBy, "Priya");
+expect("changed HIGH story approved by a plain approve", story("STORY-3").needsApproval, false);
+st("epic risk cannot go below its HIGH story", ["set-risk", "STANDARD"], 2);
+st("epic risk HIGH with a HIGH story", ["set-risk", "HIGH"], 0);
 st("start approved story", ["story-start", "STORY-3", "--sha", "def5678"], 0);
 st("replan story", ["story-replan", "STORY-3"], 0);
 edit("repos/shop/src/e.ts", 2, "(epic, story plan changed) ");

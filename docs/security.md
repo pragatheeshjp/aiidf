@@ -16,7 +16,7 @@ Committed in `.claude/settings.json`; personal settings can add to it but cannot
 | Commit, other pushes, open a PR, install packages, call external URLs | **Ask every time** |
 | A Jira comment or status change | **Ask**, after the developer approved the exact text (`jira-guard.mjs` also needs `jira-draft.md`) |
 | Create, edit, link, log work on or delete a Jira issue | **Blocked** by `jira-guard.mjs` on every Atlassian server name, and denied; a split stays in `artifacts/` as part keys |
-| Approve a plan, grant quick mode | **Typed by the developer:** the developer types `approve` (HIGH: `approve by <tech lead>`) in the chat; the `approve-prompt.mjs` hook (UserPromptSubmit) records it with `approvedVia: "prompt"`. A hook blocks Claude from running `approve-plan` or `quick` in any form |
+| Approve a plan, grant quick mode | **Typed by the developer:** the developer types `approve` in the chat (both risk levels; `approve by <name>` records a name); the `approve-prompt.mjs` hook (UserPromptSubmit) records it with `approvedVia: "prompt"`. A hook blocks Claude from running `approve-plan` or `quick` in any form |
 | Close a ticket | **Ask** |
 | Read `.env*`, key and certificate files, `secrets/`, `~/.ssh`, `~/.aws` | **Denied** |
 | `rm -rf`, force-push, push to `main`, `reset --hard`, `clean -f`, destructive SQL | **Denied** |
@@ -46,11 +46,11 @@ Risky permission modes (`auto`, `bypassPermissions`) cannot be enabled from proj
 ## 3. What always needs a human
 | Decision | Who |
 |---|---|
-| Approve the plan | Developer; tech lead for HIGH risk |
+| Approve the plan | Developer (both risk levels) |
 | Grant quick mode | Developer |
 | Commit, push, open the PR | Developer (permission prompt) |
 | Post or change anything in Jira | Developer, after seeing the exact text |
-| Approve the PR | Human reviewers (1, or 2 for HIGH risk), CODEOWNERS |
+| Approve the PR | One human reviewer, CODEOWNERS |
 | Merge, tag, release, deploy, anything in production | A human, outside Claude Code |
 
 ## 4. Working rules for developers

@@ -34,6 +34,14 @@ function withoutQuotedText(cmd) {
     .replace(/'[^']*'|"(?:\\[\s\S]|[^"\\])*"/g, "''");
 }
 
+// The command without its plain eng-state.mjs parts: each part (split at && || ; | and line breaks) that is an
+// eng-state.mjs call with no redirect is dropped; everything else is kept for the state-file rules.
+function outsideEngState(cmd) {
+  return cmd.split(/&&|\|\||;|\||\r?\n/)
+    .filter((part) => !(/^\s*node\s+["']?(\.[\\/])?\.claude[\\/]hooks[\\/]eng-state\.mjs["']?(\s|$)/.test(part) && !/>/.test(part)))
+    .join("\n");
+}
+
 const input = readInput();
 const command = input.tool_input?.command ?? "";
 if (!command) process.exit(0);
@@ -62,10 +70,13 @@ const rules = [
   [/\bchmod\s+-R\s+777\b/, "chmod -R 777"],
   // Plan approval and quick-mode consent belong to the developer, who runs them with the ! prefix. Claude may not run
   // them in any form (chained, inside node -e, behind a variable): a permission prompt alone was bypassed that way.
-  [/eng-state[\s\S]*(?<![\w-])(approve-plan|quick)(?![\w-])|(?<![\w-])(approve-plan|quick)(?![\w-])[\s\S]*eng-state/, "plan approval or quick-mode consent: these are the developer's decisions. Show the plan (or run request-quick) and ask the developer to type: approve (HIGH: approve by <tech lead>)"],
+  [/eng-state[\s\S]*(?<![\w-])(approve-plan|quick)(?![\w-])|(?<![\w-])(approve-plan|quick)(?![\w-])[\s\S]*eng-state/, "plan approval or quick-mode consent: these are the developer's decisions. Show the plan (or run request-quick) and ask the developer to type: approve"],
   // State file names match only as whole names: gate-audit.log or my-state.json are ordinary files.
-  [/^(?![\s\S]*eng-state\.mjs)[\s\S]*>>?\s*["']?(?:\S*[\\/])?(state\.json|artifacts[\\/]\.active|audit\.log|quick-files\.json)(?![\w.-])/, "writing ticket state files (use node .claude/hooks/eng-state.mjs)"],
-  [/^(?=[\s\S]*((?<![\w.-])(state\.json|audit\.log|blocks\.log|quick-files\.json)(?![\w.-])|artifacts[\\/]\.(active|session-ticket\.json|pending-quick\.json)))(?![\s\S]*eng-state\.mjs)(?=[\s\S]*(\btee\b|\bsed\s+-i|\brm\b|\bmv\b|\bcp\b|Set-Content|Out-File|Add-Content|writeFile))/, "modifying ticket state files (use node .claude/hooks/eng-state.mjs)"],
+  // Checked part by part (split at && || ; | and line breaks): only a part that is itself an eng-state.mjs call, with no
+  // redirect, is exempt. A mention of eng-state.mjs elsewhere in the command no longer exempts the whole command.
+  [/>>?\s*["']?(?:\S*[\\/])?(state\.json|artifacts[\\/]\.active|audit\.log|quick-files\.json)(?![\w.-])/, "writing ticket state files (use node .claude/hooks/eng-state.mjs)", outsideEngState],
+  [/--output[= ]\s*["']?(?:\S*[\\/])?(state\.json|audit\.log|blocks\.log|quick-files\.json|\.active|\.session-ticket\.json|\.pending-quick\.json)(?![\w.-])/, "writing ticket state files (use node .claude/hooks/eng-state.mjs)"],
+  [/^(?=[\s\S]*((?<![\w.-])(state\.json|audit\.log|blocks\.log|quick-files\.json)(?![\w.-])|artifacts[\\/]\.(active|session-ticket\.json|pending-quick\.json)))(?=[\s\S]*(\btee\b|\bsed\s+-i|\brm\b|\bmv\b|\bcp\b|Set-Content|Out-File|Add-Content|writeFile))/, "modifying ticket state files (use node .claude/hooks/eng-state.mjs)", outsideEngState],
 ];
 
 // Product knowledge: only the knowledge-keeper agent may touch it from the shell.
