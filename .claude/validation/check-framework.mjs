@@ -48,6 +48,7 @@ function budget(p, bytes, warnAt, errAt, what) {
   else if (bytes > warnAt) warn(`${rel(p)}: ${what} is ${bytes} bytes (target ${warnAt})`);
 }
 // Paths mentioned in a doc must exist (skip placeholders and globs).
+const LOCAL_FILES = new Set([".claude/settings.local.json"]);
 function checkRefs(p, text) {
   const seen = new Set();
   for (const m of text.matchAll(/`((?:\.claude|\.github|docs|project-kit|\.\.)\/[A-Za-z0-9_./-]+)`/g)) {
@@ -55,6 +56,8 @@ function checkRefs(p, text) {
     if (seen.has(ref) || /[<>*{}]/.test(ref)) continue;
     seen.add(ref);
     if (ref.startsWith("..")) { err(`${rel(p)}: path ${ref} points outside the repository`); continue; }
+    // Local by design (git-ignored, created per machine): a fresh clone and CI do not have it.
+    if (LOCAL_FILES.has(ref)) continue;
     if (/^docs\/(adr|[a-z-]+)\/?$/.test(ref) && !existsSync(join(ROOT, ref))) { warn(`${rel(p)}: ${ref} does not exist yet`); continue; }
     // .github/ files belong to each project; the workspace holds them in project-kit/
     const target = ref.startsWith(".github/") ? join(ROOT, "project-kit", ref) : join(ROOT, ref);
@@ -150,6 +153,32 @@ if (settings?.hooks) {
 }
 for (const f of list(join(C, "hooks")).filter((x) => x.endsWith(".mjs"))) {
   if (!/^#!\/usr\/bin\/env node/.test(read(join(C, "hooks", f)))) warn(`.claude/hooks/${f}: missing node shebang`);
+}
+
+// ---- settings: every guard is still wired (removing or narrowing one must fail CI) ----
+// Each guard must sit under its event with a matcher that still covers the listed tools (a wider matcher is fine),
+// and run node on its script. Every hook runs with "shell": "bash". A short list of core deny rules must stay.
+if (settings?.hooks) {
+  const GUARDS = [
+    ["PreToolUse", "protect-files.mjs", ["Read", "Edit", "Write", "MultiEdit", "Grep"]],
+    ["PreToolUse", "block-destructive.mjs", ["Bash"]],
+    ["PreToolUse", "stage-guard.mjs", ["Edit", "Write", "MultiEdit", "NotebookEdit"]],
+    ["PreToolUse", "jira-guard.mjs", ["mcp__atlassian__editJiraIssue", "mcp__atlassian-mcp-v2__createJiraIssue", "mcp__claude_ai_Atlassian__createJiraIssue"]],
+    ["UserPromptSubmit", "approve-prompt.mjs", []],
+  ];
+  const covers = (matcher, tool) => { try { return new RegExp(`^(?:${matcher})$`).test(tool); } catch { return false; } };
+  for (const [event, script, tools] of GUARDS) {
+    const groups = (settings.hooks[event] ?? []).filter((g) => (g.hooks ?? []).some((h) => new RegExp(`node\\s+"?\\$CLAUDE_PROJECT_DIR/\\.claude/hooks/${script.replace(".", "\\.")}"?`).test(h.command ?? "")));
+    if (!groups.length) { err(`settings.json: guard ${script} is not wired under ${event}`); continue; }
+    for (const t of tools) if (!groups.some((g) => covers(g.matcher ?? "", t))) err(`settings.json: ${script} no longer runs for ${t} (matcher ${groups.map((g) => JSON.stringify(g.matcher ?? "")).join(", ")})`);
+  }
+  for (const [event, arr] of Object.entries(settings.hooks)) for (const g of arr) for (const h of g.hooks ?? []) {
+    if (h.type === "command" && h.shell !== "bash") err(`settings.json: a ${event} hook (${(h.command ?? "").slice(0, 60)}) is missing "shell": "bash"`);
+  }
+  const deny = settings.permissions?.deny ?? [];
+  for (const r of ["Bash(rm -rf *)", "Bash(git push --force*)", "Bash(git reset --hard*)", "Bash(gh pr merge *)", "Bash(supabase db push *)", "Read(.env)", "mcp__atlassian__createJiraIssue"]) {
+    if (!deny.includes(r)) err(`settings.json: core deny rule ${r} is missing`);
+  }
 }
 
 // ---- project kit and gate config ----

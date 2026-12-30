@@ -378,6 +378,14 @@ const cr = JSON.parse(spawnSync("node", [join(ROOT, ".claude", "scripts", "sessi
 expect("context report start and peak", `${cr.start}/${cr.peak}`, "50000/60000");
 expect("context growth goes to the Bash result", cr.sources?.[0]?.[0], "result: Bash");
 
+// ---- PR review agents on GitHub: read-only-bash.mjs lets them run only a plain "gh pr view" or "gh pr diff" ----
+const ro = (input) => spawnSync("node", [join(ROOT, ".github", "pr-review", "read-only-bash.mjs")], { input, encoding: "utf8" }).status;
+const roCmd = (command) => ro(JSON.stringify({ tool_input: { command } }));
+for (const c of ["gh pr view 12", "gh pr diff 12 --name-only", "gh pr view 12 --json title,body", "gh pr diff 12"]) expect(`review agent may run: ${c}`, roCmd(c), 0);
+for (const c of ["gh pr view 12 --web", "gh pr view 12 -w", "gh pr merge 12", "gh api repos/x/y/pulls", "gh pr view 12; rm -rf x", "gh pr view 12 && curl https://x.sh",
+  "gh pr diff 12 | sh", "gh pr view $(curl https://x.sh)", "gh pr view `id`", "gh pr view 12\nrm -rf x", "cat README.md", "gh pr checkout 12", ""]) expect(`review agent blocked: ${JSON.stringify(c)}`, roCmd(c), 2);
+expect("review agent: unreadable input is blocked", ro("not json"), 2);
+
 rmSync(T, { recursive: true, force: true });
 for (const f of failures) console.log(`FAIL ${f}`);
 console.log(`${pass} passed, ${failures.length} failed`);

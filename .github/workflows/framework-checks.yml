@@ -1,0 +1,40 @@
+# Protects the guards: every pull request and every push to main runs the hook payload tests, the framework
+# validator (including the check that each guard is still wired in .claude/settings.json) and the PR agent check,
+# on Linux and Windows. A change that breaks or unhooks a guard fails here before it reaches main.
+name: Framework checks
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: framework-checks-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    name: Framework checks (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      # The tests need git 2.28 or later (git init -b); both runners have it.
+      - name: Hook payload tests
+        run: node .claude/validation/test-hooks.mjs
+      - name: Framework validator and guard wiring
+        run: node .claude/validation/check-framework.mjs
+      - name: PR review agent check
+        run: node .github/pr-review/check-agents.mjs

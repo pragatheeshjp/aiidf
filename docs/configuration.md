@@ -50,6 +50,8 @@ Syntax notes that cost us time: a Bash wildcard needs a space (`Bash(npm run tes
 | `notify.mjs` | Notification | Desktop notification when Claude waits for the developer |
 | `approve-prompt.mjs` | UserPromptSubmit | When the developer types `approve` / `approve by <name>`: approves the active ticket's plan, or grants a pending quick-mode request (`request-quick`) made in the same session less than 30 minutes before and after the active ticket's last change, and tells Claude the result. Any other typed reply withdraws a pending quick request; `init`, `switch`, `quick` and `approve-plan` drop it too |
 | `session-log.mjs` | SessionEnd | Saves the session's usage report (`session-metrics.mjs --json`) as one line in `artifacts/metrics/sessions.jsonl` (local, git-ignored). Runs after the session, in the background: no tokens, nothing added to context |
+**CI protects the guards:** `.github/workflows/framework-checks.yml` runs `test-hooks.mjs`, `check-framework.mjs` and the PR agent check on every pull request and every push to `main`, on Ubuntu and Windows. `check-framework.mjs` also fails when a guard is no longer wired: each of `protect-files`, `block-destructive`, `stage-guard`, `jira-guard` (PreToolUse) and `approve-prompt` (UserPromptSubmit) must be present with a matcher that still covers its tools, every hook must run with `"shell": "bash"`, and a short list of core deny rules must stay.
+
 Hooks are Node scripts run through Git Bash on Windows (`"shell": "bash"`) with `$CLAUDE_PROJECT_DIR`; a hook blocks by exiting with code 2 and its message is shown to Claude. An allow rule cannot override a hook. **UNVERIFIED:** macOS, Linux, and Windows without Git Bash.
 
 ## 5. Model selection

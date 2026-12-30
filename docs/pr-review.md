@@ -32,7 +32,7 @@ in the code.
 | File or folder | Purpose |
 |---|---|
 | `.github/workflows/pr-review.yml` | The shared review workflow |
-| `.github/workflows/check-pr-agents.yml` | Checks the agent files when they change |
+| `.github/workflows/framework-checks.yml` | Checks the agent files (`check-agents.mjs`), with the hook tests and the framework validator, on every PR and push to `main` |
 | `.github/pr-review/coordinator.md` | Runs the reviewers and posts the review |
 | `.github/pr-review/agents/` | The 4 reviewer agents |
 | `.github/pr-review/routing.json` | Which reviewer runs for which files |

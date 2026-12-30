@@ -2,7 +2,7 @@
 
 Dec 30, 2026 · @blossomnova
 
-> Exported from the live Claude Doc (https://claude.ai/artifact/SDgKmVTATnHNmdkSPbbpkJ) on 2026-12-30, rev 161. The two flow diagrams appear only there; this copy keeps their captions.
+> Exported from the live Claude Doc (https://claude.ai/artifact/SDgKmVTATnHNmdkSPbbpkJ) on 2026-12-30, rev 172. The two flow diagrams appear only there; this copy keeps their captions.
 
 ## Overview
 
@@ -95,9 +95,9 @@ After `/eng-pr` opens a pull request, an AI review on GitHub posts advice as com
 | Comments | The coordinator checks each finding against the code, posts BLOCKER and MAJOR (and useful MINOR) findings inline as PR-1, PR-2 and so on, and one summary | Opus |
 | Fixes | `/eng-fix-review <PR>` verifies each finding and fixes only the ones you approve; commit and push still ask. That push does not start a new review | You and Claude, locally |
 
-Safety: fork PRs never receive the API key; the action restores the root `.claude/`, `.mcp.json`, `CLAUDE.md` and `AGENTS.md` from the base branch, and the workflow does the same for nested instruction files, so a PR cannot steer its own review; reviewers can only run `gh pr view` and `gh pr diff` (a hook blocks everything else); actions are pinned by commit SHA. In AIIDF, `check-pr-agents.yml` checks the agent files on PRs that touch them or `.claude/rules/`.
+Safety: fork PRs never receive the API key; the action restores the root `.claude/`, `.mcp.json`, `CLAUDE.md` and `AGENTS.md` from the base branch, and the workflow does the same for nested instruction files, so a PR cannot steer its own review; reviewers can only run `gh pr view` and `gh pr diff` (a hook blocks everything else); actions are pinned by commit SHA. In AIIDF, `framework-checks.yml` runs the agent check, the hook tests and the framework validator on every PR and push to main.
 
-Open review findings (not fixed yet): product repos call the shared workflow at `@main`, so every AIIDF merge reaches them at once; new projects show a failing PR review run until the Claude GitHub App and secrets are set up; the AIIDF owner is written in two places; the agent check is not part of `check-framework.mjs`; `docs/handbook.md` does not list `/eng-fix-review`. Still to be tested on a live pull request: reviewers finishing before the summary, the read-only hook inside Actions, private-repository sharing, and cost.
+Open review findings (not fixed yet): product repos call the shared workflow at `@main`, so every AIIDF merge reaches them at once; new projects show a failing PR review run until the Claude GitHub App and secrets are set up; the AIIDF owner is written in two places; the agent check runs in CI but not inside `check-framework.mjs`; `docs/handbook.md` does not list `/eng-fix-review`. Still to be tested on a live pull request: reviewers finishing before the summary, the read-only hook inside Actions, private-repository sharing, and cost.
 
 ## Folder map
 
@@ -111,7 +111,7 @@ Only four things load at every session start: `CLAUDE.md`, the always-on rules, 
 | `.claude/` | The framework: settings, commands, agents, skills, rules, hooks, config, scripts | Partly at start, the rest on demand (next section) | Yes |
 | `.mcp.json` | MCP servers: GitHub and Atlassian (Jira), tokens from environment variables | At start; each server needs approval once | Yes |
 | `.ignore` | Keeps `product-knowledge/` out of code searches | By the search tool | Yes |
-| `.github/` | CODEOWNERS (framework changes need the owner’s review); pr-review/ (the AI pull request review: coordinator, four reviewers, routing); workflows/ (the shared PR review workflow and its agent check) | GitHub only, on PRs | Yes |
+| `.github/` | CODEOWNERS (framework changes need the owner’s review); pr-review/ (the AI pull request review: coordinator, four reviewers, routing); workflows/ (the shared PR review workflow and the framework checks) | GitHub only, on PRs | Yes |
 | `.gitignore`, `.gitattributes` | Keep `repos/*`, `artifacts/*`, local files and secrets out of git; fix line endings | Git only | Yes |
 | `docs/` | Team handbook and standards for humans | When a command or the developer points to a page | Yes |
 | `product-knowledge/<project>/` | How each product works: `knowledge.md` built from the code and docs, updated after every ticket | **Never in a normal session.** Only the knowledge-keeper agent opens it, through `/eng-ask` or `/eng-pr` (hook-enforced) | Yes |
@@ -225,8 +225,8 @@ Path-scoped (7), loaded only when Claude touches matching files:
 | `scripts/knowledge-check.mjs` | Knowledge staleness check (read-only, warn only): FRESH, CHECK or STALE per project from unrecorded commits, risky areas and dead paths; thresholds in `framework-config.json` › knowledge.staleness |
 | `scripts/epic-metrics.mjs` | Per-story metrics table for an epic (start and pass times, review rounds, finding counts, manual checks, blocks, commits) from state.json, audit.log, the reviews, blocks.log and git; costs no tokens; a run timeline lists every session of the epic with its agents, start and end times, tokens and cost; --write saves epic-metrics.md |
 | `scripts/statusline.mjs` | The context bar under the prompt: green below 40%, yellow to 70%, red above, plus ticket, model and session cost |
-| `validation/check-framework.mjs` | Checks frontmatter, links and size budgets |
-| `validation/test-hooks.mjs` | 261 payload tests for the hooks and state machine, including the epic flow and its wrap-up window, manual checks, the env rule, the Jira guard, the kit drift check, the knowledge staleness check, epic metrics and its run timeline, the context report, the epic story-folder guard and the block-destructive false-positive cases |
+| `validation/check-framework.mjs` | Checks frontmatter, links and size budgets, and that every guard is still wired in settings.json (event, matcher covering its tools, “shell”: “bash”, core deny rules) |
+| `validation/test-hooks.mjs` | 279 payload tests for the hooks and state machine, including the epic flow and its wrap-up window, manual checks, the env rule, the Jira guard, the kit drift check, the knowledge staleness check, epic metrics and its run timeline, the context report, the epic story-folder guard and the block-destructive false-positive cases |
 
 ## project-kit, repos, product-knowledge, artifacts and docs
 
@@ -314,7 +314,7 @@ Safety comes in four layers, from the instruction Claude reads to the check GitH
 | AI review | One code-reviewer (Jira traceability, code and security) | Code-reviewer plus its HIGH security checklist |
 | Extra | One-line rollback | Documented rollback, human security look |
 
-**Checking the framework itself.** `/eng-doctor` checks the machine and warns about drift in shared config. `check-framework.mjs` validates structure and size budgets, and `test-hooks.mjs` replays 261 payloads against the hooks and state machine. Every hook block lands in the ticket’s `blocks.log`, and `/eng-pr` turns repeated or false blocks into proposed rule changes. Framework changes go through a PR owned by CODEOWNERS.
+**Checking the framework itself.** `/eng-doctor` checks the machine and warns about drift in shared config. `check-framework.mjs` validates structure and size budgets, and `test-hooks.mjs` replays 279 payloads against the hooks, the state machine and the PR review agents’ read-only hook. Every hook block lands in the ticket’s `blocks.log`, and `/eng-pr` turns repeated or false blocks into proposed rule changes. CI runs both on every pull request and push to main, on Ubuntu and Windows (framework-checks.yml), so a change that breaks, removes or narrows a guard fails before it reaches main. Framework changes go through a PR owned by CODEOWNERS.
 
 ## Quick reference
 

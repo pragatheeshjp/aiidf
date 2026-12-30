@@ -266,7 +266,8 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/session-log.mjs\""
+            "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/session-log.mjs\"",
+            "shell": "bash"
           }
         ]
       }
@@ -276,7 +277,8 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/approve-prompt.mjs\""
+            "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/approve-prompt.mjs\"",
+            "shell": "bash"
           }
         ]
       }
