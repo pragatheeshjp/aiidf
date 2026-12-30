@@ -181,6 +181,30 @@ if (settings?.hooks) {
   }
 }
 
+// ---- docs: file references resolve, the managed example keeps every deny rule, test counts agree ----
+// docs/knowledge.md and docs/adr/ name each product repo's own docs; a reference marked "(being rewritten)" may be
+// missing while its page is rewritten.
+const docFiles = [...list(join(ROOT, "docs")).filter((x) => x.endsWith(".md")).map((x) => join(ROOT, "docs", x)), join(ROOT, "README.md")].filter((f) => existsSync(f));
+for (const f of docFiles) {
+  const text = read(f);
+  for (const m of text.matchAll(/`((?:\.claude|\.github|docs|project-kit)\/[A-Za-z0-9_./-]+)`([^\n`]{0,60})/g)) {
+    const ref = m[1].replace(/[.,;:]+$/, "");
+    if (/[<>*{}]/.test(ref) || /^docs\/(knowledge\.md|adr(\/|$))/.test(ref) || /being rewritten/.test(m[2]) || LOCAL_FILES.has(ref)) continue;
+    const found = [join(ROOT, ref), join(ROOT, "project-kit", ref)].some((c) => existsSync(c) || existsSync(c.replace(/\/$/, "")));
+    if (!found) err(`${rel(f)}: references missing path ${ref}`);
+  }
+}
+const managed = json(join(ROOT, "docs", "examples", "managed-settings.json"));
+if (managed && settings) {
+  const md = managed.permissions?.deny ?? [];
+  for (const r of settings.permissions?.deny ?? []) if (!md.includes(r)) err(`docs/examples/managed-settings.json: deny rule ${r} from settings.json is missing`);
+}
+const testCounts = new Map();
+for (const f of [...docFiles, join(C, "validation", "README.md")].filter((x) => existsSync(x))) {
+  for (const m of read(f).matchAll(/\b(\d{2,4}) (?:payload tests|payloads|allowed and blocked cases)\b/g)) testCounts.set(m[1], [...(testCounts.get(m[1]) ?? []), rel(f)]);
+}
+if (testCounts.size > 1) err(`docs disagree on the number of hook tests: ${[...testCounts].map(([n, fs]) => `${n} in ${[...new Set(fs)].join(", ")}`).join("; ")}`);
+
 // ---- project kit and gate config ----
 for (const f of ["CLAUDE.md", ".gitignore", ".github/workflows/ci.yml", ".github/workflows/codeql.yml", ".github/pull_request_template.md", ".github/CODEOWNERS", ".github/dependabot.yml"]) {
   if (!existsSync(join(ROOT, "project-kit", f))) err(`project-kit/${f} is missing`);

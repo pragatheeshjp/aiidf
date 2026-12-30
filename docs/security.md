@@ -71,7 +71,7 @@ Risky permission modes (`auto`, `bypassPermissions`) cannot be enabled from proj
 - **A guardrail failed or was bypassed:** record the exact command or path and add a payload test and a fix to the hook in a pull request.
 
 ## 6. Known gaps (accepted for now)
-**Not yet verified live:** the approval hook (UserPromptSubmit) in the CLI, the VS Code extension and the Desktop app; it is payload-tested. Approval rests on Claude being unable to send a user message: a developer who pastes text that starts with "approve" approves.
+**Verified live (22 to 29 December 2026):** the approval hook (UserPromptSubmit) in the Claude Code CLI, in the SMD-1 epic runs. **Not yet verified live:** the approval hook in the VS Code extension and the Desktop app; it is payload-tested there. Approval rests on Claude being unable to send a user message: a developer who pastes text that starts with "approve" approves.
 
 The framework applies only when Claude Code is launched from the AIIDF folder: a project opened on its own has none of these controls except its CI and branch protection. Hooks run in CI on Linux and Windows (`framework-checks.yml`) but are untested in live sessions on macOS/Linux; the Jira and GitHub MCP logins are not verified end to end; `artifacts/` audit logs are local; there is no central telemetry, and managed settings are prepared (§7) but not deployed; sandboxing is not available on native Windows, so the hooks and deny rules are the controls there.
 

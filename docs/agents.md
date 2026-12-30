@@ -1,6 +1,6 @@
 # Agent architecture
 
-Eight specialised agents in `.claude/agents/`. Each runs in its own context window, takes a small input, writes one file under `artifacts/<KEY>/` and replies with a short summary. None of them can approve a plan, change ticket state, write to Jira, commit, merge or release.
+Eight specialised agents in `.claude/agents/`. Each runs in its own context window, takes a small input and replies with a short summary. The planner, reviewers and documentation agent write their files under `artifacts/<KEY>/`; the developer changes code under `repos/<project>/`. None of them can approve a plan, change ticket state, write to Jira, push, merge or release; only the developer commits, and only in WRAPUP mode (the main session commits stories).
 
 ## 1. Roster
 
