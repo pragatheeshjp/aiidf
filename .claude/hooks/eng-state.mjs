@@ -15,7 +15,7 @@
 //   node .claude/hooks/eng-state.mjs approve-plan [--approver "<name>"]
 //   node .claude/hooks/eng-state.mjs confirm-repro --test <path in the project>   (bugfix: failing regression test written and run)
 //   node .claude/hooks/eng-state.mjs revoke-plan | promote
-//   node .claude/hooks/eng-state.mjs close [--jira-posted | --no-jira "<reason>"]   (needs artifacts/<KEY>/jira-draft.md otherwise)
+//   node .claude/hooks/eng-state.mjs close [--jira-posted | --no-jira "<reason>"] [--abandon "<reason>"]   (from pr-open or quick; an epic once every story passed)   (needs artifacts/<KEY>/jira-draft.md otherwise)
 //   node .claude/hooks/eng-state.mjs switch <KEY> | status [KEY] | list
 // Epics (init <EPIC> <project> --type epic): one plan and one approval for all stories, then one story at a time:
 //   add-story <STORY> --risk STANDARD|HIGH [--title "..."]   register a story from epic-plan.md
@@ -46,9 +46,21 @@ const ACTIVE = join(ARTIFACTS, ".active");
 const STAGES = cfg.stages;
 const LEVELS = Object.keys(gates.levels);
 // A split part keeps the original key plus a part number (PROJ-123.1); Jira keeps the one ticket.
-const KEY_RE = /^([A-Z][A-Z0-9]{1,9}-\d{1,6}(\.\d{1,2})?|MANUAL-\d{8}-\d{3})$/;
+const KEY_RE = /^([A-Z][A-Z0-9]{1,9}-\d{1,6}(\.\d{1,2})?|MANUAL-\d{8}-\d{3}(\.\d{1,2})?)$/;
 const STORY_RE = KEY_RE;
 const AFTER_APPROVAL = new Set(["implementing", "reviewing", "pr-open"]);
+// The stage changes set-stage allows (other commands set their own stages: approve-plan, story-*, quick, promote,
+// revoke-plan, set-risk, close). The same stage again is a no-op. Review comes before the PR; after approval there is
+// no way back to the planning stages except revoke-plan.
+const NEXT_STAGES = {
+  started: ["planned"],
+  planned: ["started"],
+  "plan-approved": ["implementing"],
+  implementing: ["reviewing"],
+  reviewing: ["implementing", "pr-open"],
+  "pr-open": ["implementing", "reviewing"],
+  quick: ["implementing", "reviewing", "pr-open"],
+};
 // Test files a bugfix may change before its reproduction is confirmed (kept in step with stage-guard.mjs).
 const TEST_FILE_RE = /(^|\/)(__tests__|tests?|e2e)\/|\.(test|spec)\.[cm]?[jt]sx?$/;
 
@@ -90,9 +102,11 @@ function setActive(key) {
   mkdirSync(ARTIFACTS, { recursive: true });
   writeFileSync(ACTIVE, key + "\n");
 }
+// A flag's value is the next argument, unless that is another flag: "close --no-jira --manual-open" has no reason.
 function flag(args, name) {
   const i = args.indexOf(name);
-  return i >= 0 ? args[i + 1] : undefined;
+  const v = i >= 0 ? args[i + 1] : undefined;
+  return v === undefined || v.startsWith("--") ? undefined : v;
 }
 function current() {
   const key = activeKey();
@@ -169,6 +183,7 @@ switch (cmd) {
     if (AFTER_APPROVAL.has(to) && !(s.planApproved || s.mode === "quick")) fail(`cannot enter "${to}": plan is not approved`);
     if (s.mode === "quick" && (to === "started" || to === "planned")) fail('a quick ticket has no planning stages; use "promote" for the full flow');
     const from = s.stage;
+    if (to !== from && !(NEXT_STAGES[from] ?? []).includes(to)) fail(`${s.key}: cannot go from "${from}" to "${to}" (from "${from}": ${(NEXT_STAGES[from] ?? []).join(", ") || "no set-stage change"}; after approval use revoke-plan to plan again)`);
     s.stage = to;
     save(s, "set-stage", from);
     console.log(`${s.key}: ${from} -> ${to}`);
@@ -356,6 +371,16 @@ switch (cmd) {
   }
   case "close": {
     const s = current();
+    // A ticket closes after its PR is open (a quick ticket from its quick stage), and an epic once every story has
+    // passed. Anything else is closed only as abandoned, with a reason the developer gives.
+    const abandoning = args.includes("--abandon");
+    const abandon = (flag(args, "--abandon") ?? "").trim();
+    if (abandoning && abandon.length < 5) fail('--abandon needs a reason: why the ticket is closed without its PR');
+    if (!abandoning) {
+      if (!["pr-open", "quick"].includes(s.stage)) fail(`${s.key}: stage is "${s.stage}"; a ticket closes once its PR is open (set-stage pr-open), or as abandoned: close --abandon "<reason>"`);
+      const left = s.mode === "epic" ? (s.stories ?? []).filter((t) => t.status !== "passed") : [];
+      if (left.length) fail(`${s.key}: stories not passed yet: ${left.map((t) => `${t.key} (${t.status})`).join(", ")}; finish them, or close as abandoned: close --abandon "<reason>"`);
+    }
     const noJira = (flag(args, "--no-jira") ?? "").trim();
     const jira = args.includes("--jira-posted") ? "posted" : noJira ? `none: ${noJira}` : existsSync(join(dirOf(s.key), "jira-draft.md")) ? "draft" : null;
     if (!jira) fail(`${s.key}: Jira is not updated. Write artifacts/${s.key}/jira-draft.md (jira-update skill), or close with --jira-posted, or --no-jira "<reason>"`);
@@ -364,6 +389,7 @@ switch (cmd) {
     const manualOpen = (flag(args, "--manual-open") ?? "").trim();
     if (open.length && manualOpen.length < 5) fail(`${s.key}: manual checks not passed yet: ${open.map((c) => `${c.id} (${c.status})`).join(", ")}. Ask the developer for the results, or close with --manual-open "<reason>"`);
     if (open.length) s.manualOpenReason = manualOpen;
+    if (abandoning) s.abandonReason = abandon;
     const from = s.stage;
     Object.assign(s, { stage: "closed", status: "closed", planApproved: false, jira });
     save(s, "close", from);

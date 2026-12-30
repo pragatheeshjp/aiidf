@@ -115,6 +115,7 @@ edit("repos/shop/src/a.ts", 0, "(approved) ");
 edit("repos/billing/src/a.ts", 2, "(other project) ");
 edit("repos/shop/../billing/src/a.ts", 2, "(traversal) ");
 st("confirm-repro on a feature", ["confirm-repro", "--test", "tests/cart.test.ts"], 2);
+for (const stg of ["implementing", "reviewing", "pr-open"]) st(`PROJ-1 to ${stg}`, ["set-stage", stg], 0);
 st("close without Jira", ["close"], 2);
 st("close with --no-jira reason", ["close", "--no-jira", "internal chore, no Jira ticket"], 0);
 edit("repos/shop/src/a.ts", 2, "(closed) ");
@@ -135,6 +136,7 @@ st("set-risk HIGH revokes approval", ["set-risk", "HIGH"], 0);
 edit("repos/shop/src/cart.ts", 2, "(approval revoked) ");
 st("HIGH approve without a named approver (plain approve for both levels)", ["approve-plan"], 0);
 writeFileSync(join(T, "artifacts", "PROJ-2", "jira-draft.md"), "Fixed, PR #1\n");
+for (const stg of ["implementing", "reviewing", "pr-open"]) st(`PROJ-2 to ${stg}`, ["set-stage", stg], 0);
 st("close with Jira draft", ["close"], 0);
 
 st("quick", ["quick", "PROJ-3", "shop", "--reason", "typo in the footer text"], 0);
@@ -272,7 +274,8 @@ jira("mcp__github__create_issue", {}, 0, "non-Atlassian tool untouched");
 rmSync(join(T, "artifacts", "EPIC-1", "jira-draft.md"));
 jira("mcp__atlassian-mcp-v2__addCommentToJiraIssue", {}, 2, "comment without a draft");
 writeFileSync(join(T, "artifacts", "EPIC-1", "jira-draft.md"), "draft\n");
-st("close once manual checks passed", ["close"], 0);
+st("epic close refused while stories have not passed", ["close"], 2);
+st("epic closed as abandoned once manual checks passed", ["close", "--abandon", "test epic, stories left on purpose"], 0);
 
 // ---- epic wrap-up: once every story passed, review findings can be fixed under the approved epic plan ----
 st("epic 2 init", ["init", "EPIC-2", "shop", "--type", "epic"], 0);
@@ -285,6 +288,8 @@ st("epic 2 story review", ["story-review", "STORY-9"], 0);
 st("epic 2 story pass", ["story-pass", "STORY-9", "--sha", "bbb2222"], 0);
 edit("repos/shop/src/w.ts", 0, "(epic wrap-up, every story passed) ");
 writeFileSync(join(T, "artifacts", "EPIC-2", "jira-draft.md"), "draft\n");
+st("epic 2 close refused before pr-open", ["close"], 2);
+st("epic 2 to pr-open", ["set-stage", "pr-open"], 0);
 st("epic 2 close", ["close"], 0);
 edit("repos/shop/src/w.ts", 2, "(closed epic) ");
 // epic metrics: built from state.json, audit.log and the story reviews, no tokens
@@ -480,6 +485,39 @@ for (const c of ["node .claude/hooks/eng-state.mjs status", "node .claude/valida
   "grep -n plan_approval .claude/config/gates.json", "git diff .claude/settings.json", "git add .claude/hooks/stage-guard.mjs && git commit -m \"fix: change .claude/hooks/stage-guard.mjs\nand .claude/config/gates.json\""]) bash(c, 0);
 for (const c of ["node .claude/hooks/eng-state.mjs status 2>/dev/null", "node .claude/validation/test-hooks.mjs > artifacts/test-run.log 2>&1"]) bash(c, 0);
 expect("maintainer session may change .claude/ from the shell", hook("block-destructive.mjs", { tool_input: { command: "sed -i s/a/b/ .claude/hooks/stage-guard.mjs" } }, { AIIDF_MAINTAINER: "1" }), 0);
+
+// ---- step 5: stage order, close rules, flag values, split parts of a manual key (review N6, N11) ----
+st("stage order: init", ["init", "STAGE-1", "shop"], 0);
+writeFileSync(join(T, "artifacts", "STAGE-1", "plan.md"), "# Plan\n" + "x".repeat(300));
+st("stage order: set-risk", ["set-risk", "STANDARD"], 0);
+st("stage order: started -> pr-open refused", ["set-stage", "pr-open"], 2);
+st("stage order: started -> planned", ["set-stage", "planned"], 0);
+st("stage order: planned -> started (rework the plan)", ["set-stage", "started"], 0);
+st("stage order: started -> planned again", ["set-stage", "planned"], 0);
+st("stage order: approve", ["approve-plan"], 0);
+st("stage order: plan-approved -> reviewing refused", ["set-stage", "reviewing"], 2);
+st("stage order: plan-approved -> implementing", ["set-stage", "implementing"], 0);
+st("stage order: implementing -> pr-open refused (review first)", ["set-stage", "pr-open"], 2);
+st("stage order: implementing -> reviewing", ["set-stage", "reviewing"], 0);
+st("stage order: reviewing -> implementing (fix findings)", ["set-stage", "implementing"], 0);
+st("stage order: back to reviewing", ["set-stage", "reviewing"], 0);
+st("stage order: reviewing -> pr-open", ["set-stage", "pr-open"], 0);
+st("stage order: pr-open -> started refused", ["set-stage", "started"], 2);
+st("stage order: pr-open -> planned refused", ["set-stage", "planned"], 2);
+st("stage order: pr-open -> implementing (PR feedback)", ["set-stage", "implementing"], 0);
+st("stage order: implementing -> reviewing -> pr-open", ["set-stage", "reviewing"], 0);
+st("stage order: to pr-open", ["set-stage", "pr-open"], 0);
+st("flag value: --no-jira followed by another flag is not a reason", ["close", "--no-jira", "--manual-open"], 2);
+st("close from pr-open", ["close", "--no-jira", "internal chore, no Jira ticket"], 0);
+st("close rule: init", ["init", "STAGE-2", "shop"], 0);
+st("close refused before the PR", ["close", "--no-jira", "internal chore, no Jira ticket"], 2);
+st("close --abandon needs a reason", ["close", "--abandon", "--no-jira", "internal chore, no Jira ticket"], 2);
+st("close --abandon from any stage", ["close", "--abandon", "dropped by product", "--no-jira", "internal chore, no Jira ticket"], 0);
+expect("abandon reason recorded", JSON.parse(readFileSync(join(T, "artifacts", "STAGE-2", "state.json"), "utf8")).abandonReason, "dropped by product");
+st("close rule: quick ticket", ["quick", "STAGE-3", "shop", "--reason", "typo in the footer text"], 0);
+st("close a quick ticket from its quick stage", ["close", "--no-jira", "internal chore, no Jira ticket"], 0);
+st("split part of a manual key", ["init", "MANUAL-20261230-001.1", "shop"], 0);
+st("split part of a manual key: close", ["close", "--abandon", "test of the key only", "--no-jira", "test of the key only"], 0);
 
 // ---- PR review agents on GitHub: read-only-bash.mjs lets them run only a plain "gh pr view" or "gh pr diff" ----
 const ro = (input) => spawnSync("node", [join(ROOT, ".github", "pr-review", "read-only-bash.mjs")], { input, encoding: "utf8" }).status;

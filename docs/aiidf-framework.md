@@ -2,7 +2,7 @@
 
 Dec 30, 2026 · @blossomnova
 
-> Exported from the live Claude Doc (https://claude.ai/artifact/SDgKmVTATnHNmdkSPbbpkJ) on 2026-12-30, rev 188. The two flow diagrams appear only there; this copy keeps their captions.
+> Exported from the live Claude Doc (https://claude.ai/artifact/SDgKmVTATnHNmdkSPbbpkJ) on 2026-12-30, rev 194. The two flow diagrams appear only there; this copy keeps their captions.
 
 ## Overview
 
@@ -47,7 +47,7 @@ A human merges after CI is green and reviews approve
 | 5. Implement | `/eng-implement` | One unit test per acceptance criterion, written first, then the code in `repos/<project>/`; lint, typecheck, the whole unit suite and build before each commit. An AC that needs the real database gets an integration test on the project’s one setup (the first such AC builds it, later ones reuse it; run locally, not in CI). A browser journey becomes a manual check: Claude writes the steps, records it with `manual-add` and tells you it is pending from you. A bug fix first writes a failing regression test and runs `confirm-repro`. | implementing |
 | 6. Review | `/eng-review` | Jira re-read, then one code-reviewer (Opus): Jira traceability (a Jira criterion missing from the plan is a BLOCKER), AC proof, code and security; HIGH adds its security checklist. Findings are fixed before the PR. | reviewing |
 | 7. PR | `/eng-pr` | Proposes 0–3 lines for the project’s `docs/knowledge.md`; commit, push and `gh pr create` after approval; Jira draft with a “Manual test pending” comment per manual check; the PR lists the manual checks as checkboxes; updates `product-knowledge/<project>/knowledge.md` through the knowledge agent; prints the ticket’s usage line; runs the learning step when the ticket had a hook block, a major finding, extra fix rounds or a repeated finding. | pr-open |
-| 8. Close | (after the human merge) | `close` needs the Jira draft, `--jira-posted` or `--no-jira "<reason>"`; it also refuses while manual checks are open, unless closed with a reason. Merge is always done by a human after CI and reviews. Then `/clear` before the next ticket. | closed |
+| 8. Close | (after the human merge) | `close` works once the PR is open (a quick ticket from its quick stage; an epic once every story has passed), or as abandoned with --abandon and a reason. It needs the Jira draft, `--jira-posted` or `--no-jira "<reason>"`; it also refuses while manual checks are open, unless closed with a reason. Merge is always done by a human after CI and reviews. Then `/clear` before the next ticket. | closed |
 
 **Quick path.** `/eng-quick` skips the plan for a tiny fix: at most 5 files, nothing under `supabase/` or `.github/workflows/`, nothing touching auth, migrations, payments or billing. Claude runs `request-quick` and the developer grants it by typing **approve**. Review, PR and CI still apply. `promote` moves a quick ticket onto the full path when it grows.
 
@@ -208,7 +208,7 @@ Path-scoped (7), loaded only when Claude touches matching files:
 | `format-on-edit.mjs` | After Edit, Write | Runs Prettier on the edited file |
 | `notify.mjs` | Notification | Desktop notification when Claude waits for input |
 | `session-log.mjs` | Session end | Saves the session’s tokens, cost, context and agent figures to `artifacts/metrics/sessions.jsonl`, in the background (no tokens); times in the machine’s time zone |
-| `eng-state.mjs` | Script (not an event) | The only way to change ticket state. Tickets: init, request-quick, set-risk (an epic cannot go below its highest story’s risk), confirm-repro, revoke-plan, close (refuses while manual checks are open). Epics: `init --type epic`, `add-story` (part keys such as KEY.1 allowed), `story-start`, `story-review` (refuses a fourth round), `story-pass`, `story-replan`. Manual checks: `manual-add`, `manual-result` (records the result the developer reports; a failed check reopens its story). audit.log names the story for every story and manual-check step; every timestamp carries the local time-zone offset (2026-12-29T21:53:35+05:30) |
+| `eng-state.mjs` | Script (not an event) | The only way to change ticket state; set-stage allows only the next stages in order (review before the PR; after approval, back to planning only through revoke-plan). Tickets: init, request-quick, set-risk (an epic cannot go below its highest story’s risk), confirm-repro, revoke-plan, close (from pr-open, a quick ticket’s quick stage, or an epic once every story passed; otherwise only with --abandon and a reason; refuses while manual checks are open). Epics: `init --type epic`, `add-story` (part keys such as KEY.1 allowed, also for manual keys), `story-start`, `story-review` (refuses a fourth round), `story-pass`, `story-replan`. Manual checks: `manual-add`, `manual-result` (records the result the developer reports; a failed check reopens its story). audit.log names the story for every story and manual-check step; every timestamp carries the local time-zone offset (2026-12-29T21:53:35+05:30) |
 | `eng-project.mjs` | Script | Registers a project, copies the kit, writes its git rules to local settings, creates its knowledge folder; diff compares a project with the current kit (read-only) |
 
 ### Config, templates and support
@@ -226,7 +226,7 @@ Path-scoped (7), loaded only when Claude touches matching files:
 | `scripts/epic-metrics.mjs` | Per-story metrics table for an epic (start and pass times, review rounds, finding counts, manual checks, blocks, commits) from state.json, audit.log, the reviews, blocks.log and git; costs no tokens; a run timeline lists every session of the epic with its agents, start and end times, tokens and cost; --write saves epic-metrics.md |
 | `scripts/statusline.mjs` | The context bar under the prompt: green below 40%, yellow to 70%, red above, plus ticket, model and session cost |
 | `validation/check-framework.mjs` | Checks frontmatter, links and size budgets, and that every guard is still wired in settings.json (event, matcher covering its tools, “shell”: “bash”, core deny rules) |
-| `validation/test-hooks.mjs` | 431 payload tests for the hooks and state machine, including the epic flow and its wrap-up window, manual checks, the env rule, the Jira guard, the kit drift check, the knowledge staleness check, epic metrics and its run timeline, the context report, the epic story-folder guard and the block-destructive false-positive cases |
+| `validation/test-hooks.mjs` | 470 payload tests for the hooks and state machine, including the epic flow and its wrap-up window, manual checks, the env rule, the Jira guard, the kit drift check, the knowledge staleness check, epic metrics and its run timeline, the context report, the epic story-folder guard and the block-destructive false-positive cases |
 
 ## project-kit, repos, product-knowledge, artifacts and docs
 
@@ -314,7 +314,7 @@ Safety comes in four layers, from the instruction Claude reads to the check GitH
 | AI review | One code-reviewer (Jira traceability, code and security) | Code-reviewer plus its HIGH security checklist |
 | Extra | One-line rollback | Documented rollback, human security look |
 
-**Checking the framework itself.** `/eng-doctor` checks the machine and warns about drift in shared config. `check-framework.mjs` validates structure and size budgets, and `test-hooks.mjs` replays 431 payloads against the hooks, the state machine and the PR review agents’ read-only hook. Every hook block lands in the ticket’s `blocks.log`, and `/eng-pr` turns repeated or false blocks into proposed rule changes. CI runs both on every pull request and push to main, on Ubuntu and Windows (framework-checks.yml), so a change that breaks, removes or narrows a guard fails before it reaches main. Framework changes go through a PR owned by CODEOWNERS.
+**Checking the framework itself.** `/eng-doctor` checks the machine and warns about drift in shared config. `check-framework.mjs` validates structure and size budgets, and `test-hooks.mjs` replays 470 payloads against the hooks, the state machine and the PR review agents’ read-only hook. Every hook block lands in the ticket’s `blocks.log`, and `/eng-pr` turns repeated or false blocks into proposed rule changes. CI runs both on every pull request and push to main, on Ubuntu and Windows (framework-checks.yml), so a change that breaks, removes or narrows a guard fails before it reaches main. Framework changes go through a PR owned by CODEOWNERS.
 
 ## Quick reference
 
