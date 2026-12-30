@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// PreToolUse hook (matcher: Bash).
+// PreToolUse hook (matcher: Bash|PowerShell: the same command field).
 // Backstop for the permission deny list: permission patterns can be bypassed (e.g. /bin/rm, bash -c '...'),
 // so this scans the whole command text. Exit code 2 = block, stderr is shown to Claude.
 import { readFileSync, writeFileSync, existsSync, mkdirSync, appendFileSync } from "node:fs";
@@ -60,6 +60,16 @@ const readsEnvFile = (cmd) => cmd.split("\n").filter((part) => !NAME_ONLY.test(p
 const SECRET_NAME = String.raw`\w*(?:TOKEN|SECRET|PASSWORD|PASSWD|API_?KEY|PRIVATE_?KEY|ACCESS_?KEY|CREDENTIAL|_PAT\b|^PAT\b)\w*`;
 const GIT = String.raw`\bgit(?:\s+(?:-[Cc]\s+\S+|-c\s+\S+|--[a-z-]+=\S+))*\s+`;
 
+// The framework (.claude/settings*.json, hooks/, config/, validation/) changes only in a maintainer session: Claude Code
+// started by the developer with AIIDF_MAINTAINER=1. Outside one, a command part that names those paths is blocked unless
+// it only runs a framework script, reads, or stages and commits (git add/commit change no working files). Free-text
+// values (-m "..." etc.) are ignored, so a commit message may name the files.
+const FRAMEWORK_PATH = /(?:^|[\s"'=\/\\(<>])\.claude[\\/](?:settings(?:\.local)?\.json|hooks[\\/]|config[\\/]|validation[\\/])/im;
+const NO_REDIRECT_INTO_FRAMEWORK = String.raw`(?![^\n]*>\s*["']?[^\s"']*\.claude[\\/])`;
+const FRAMEWORK_READ = new RegExp(String.raw`^(?:[A-Za-z_]\w*=\S*\s+)*(?:node\s+["']?(?:\.[\\/])?\.claude[\\/](?:hooks|scripts|validation)[\\/][\w.-]+\.mjs\b|(?:cat|head|tail|less|more|grep|egrep|rg|ls|dir|wc|diff|stat|file)\b|git(?:\s+-C\s+\S+)*\s+(?:diff|log|show|status|add|commit|ls-files|blame|grep)\b)` + NO_REDIRECT_INTO_FRAMEWORK, "i");
+const frameworkWrites = (cmd) => process.env.AIIDF_MAINTAINER === "1" ? "" :
+  withoutFreeText(cmd).split(/&&|\|\||;|\||\r?\n/).map((part) => part.trim()).filter((part) => FRAMEWORK_PATH.test(part) && !FRAMEWORK_READ.test(part)).join("\n");
+
 const input = readInput();
 const command = input.tool_input?.command ?? "";
 if (!command) process.exit(0);
@@ -97,6 +107,7 @@ const rules = [
   // Plan approval and quick-mode consent belong to the developer, who runs them with the ! prefix. Claude may not run
   // them in any form (chained, inside node -e, behind a variable): a permission prompt alone was bypassed that way.
   [/eng-state[\s\S]*(?<![\w-])(approve-plan|quick)(?![\w-])|(?<![\w-])(approve-plan|quick)(?![\w-])[\s\S]*eng-state/, "plan approval or quick-mode consent: these are the developer's decisions. Show the plan (or run request-quick) and ask the developer to type: approve", withoutFreeText],
+  [FRAMEWORK_PATH, "changing the framework (.claude settings, hooks, config or validation) from the shell; that needs a maintainer session: the developer starts Claude Code with AIIDF_MAINTAINER=1", frameworkWrites],
   // State file names match only as whole names: gate-audit.log or my-state.json are ordinary files.
   // Checked part by part (split at && || ; | and line breaks): only a part that is itself an eng-state.mjs call, with no
   // redirect, is exempt. A mention of eng-state.mjs elsewhere in the command no longer exempts the whole command.

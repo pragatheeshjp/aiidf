@@ -47,7 +47,7 @@ Double-braced boxes are human decisions.
 | 17 | Documentation is updated where required | In `/eng-implement` step 7 | `documentation-generation`, `documentation-agent` | reviews in the PR |
 
 ## 3. What is enforced at each point
-- **Before coding:** the stage gate blocks edits under `repos/<project>/` until the plan is approved, and never lets a ticket touch another project. `docs/`, the root `README.md` and every `CLAUDE.md` (any folder) are exempt; every gate block is written to `blocks.log`.
+- **Before coding:** the stage gate blocks edits under `repos/<project>/`, and shell commands that change files there, until the plan is approved, and never lets a ticket touch another project. Reading, tests, lint, typecheck, build and frozen installs run before approval (the bug-analyzer needs them); a branch, commit or push needs only the approved plan. Shell commands are judged by their text, so review and CI stay the backstop. `docs/`, the root `README.md` and every `CLAUDE.md` (any folder) are exempt; every gate block is written to `blocks.log`.
 - **While coding:** secret and destructive-command hooks; standards loaded per file; dependencies only if the plan names them.
 - **Before the PR:** real verification output is required; open BLOCKER findings stop `/eng-pr`.
 - **In GitHub:** each project carries the kit's CI workflows; the required check `CI result` and human review through branch protection (`docs/branch-protection.md`). The kit is copied once; `eng-project.mjs diff <name>` shows where a project lags behind it.

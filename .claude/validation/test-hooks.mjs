@@ -430,6 +430,57 @@ expect("protect-files crash blocks", hook("protect-files.mjs", { tool_name: "Wri
   if (saved === null) rmSync(activeFile, { force: true }); else writeFileSync(activeFile, saved);
 }
 
+// ---- step 4: shell commands follow the same gate as the edit tools (review N5) ----
+{
+  const sg = (command, cwd = T) => hook("stage-guard.mjs", { tool_name: "Bash", cwd, tool_input: { command } });
+  const shopDir = join(T, "repos", "shop");
+  const activeFile = join(T, "artifacts", ".active"), saved = existsSync(activeFile) ? readFileSync(activeFile, "utf8") : null;
+  rmSync(activeFile, { force: true });
+  const W = ["sed -i s/a/b/ repos/shop/src/app.ts", "cd repos/shop && npx prettier --write .", "echo x > repos/shop/src/new.ts", "git -C repos/shop checkout -b feature/x"];
+  for (const c of W) expect(`shell write blocked without a ticket: ${c}`, sg(c), 2);
+  expect("shell write blocked without a ticket (shell already in the repo)", sg("npx prettier --write .", shopDir), 2);
+  expect("shell install blocked without a ticket", sg("pnpm add zod", shopDir), 2);
+  for (const c of ["cd repos/shop && npx eslint --fix .", "cd repos/shop && pnpm vitest run -u", "cd repos/shop && pnpm install", "find repos/shop -name '*.tmp' -delete"]) expect(`shell write blocked without a ticket: ${c}`, sg(c), 2);
+  for (const c of ["cat repos/shop/src/app.ts", "git -C repos/shop log -5", "git -C repos/shop diff --stat", "cd repos/shop && pnpm test", "cd repos/shop && npx vitest run tests/cart.test.ts",
+    "cd repos/shop && pnpm install --frozen-lockfile", "npm ci --prefix repos/shop", "grep -rn TODO repos/shop/src", "node .claude/hooks/eng-state.mjs status", "ls repos/shop",
+    "cd repos/shop && pnpm lint && pnpm typecheck && pnpm build", "sed -i s/a/b/ repos/shop/docs/notes.md", "cd repos/shop && pnpm vitest run tests/cart.test.ts",
+    "cd repos/shop && pnpm exec tsc --noEmit"]) expect(`shell read allowed without a ticket: ${c}`, sg(c), 0);
+  expect("shell read allowed in the repo folder", sg("git status", shopDir), 0);
+  const ps = (command) => hook("stage-guard.mjs", { tool_name: "PowerShell", cwd: T, tool_input: { command } });
+  expect("PowerShell write blocked without a ticket", ps("Set-Content repos/shop/src/app.ts 'x'"), 2);
+  expect("PowerShell read allowed without a ticket", ps("Get-Content repos/shop/src/app.ts"), 0);
+  const plan = (k, ...extra) => { state("init", k, "shop", ...extra); writeFileSync(join(T, "artifacts", k, extra.includes("epic") ? "epic-plan.md" : "plan.md"), "# Plan\n" + "x".repeat(300)); };
+  plan("BASH-1"); state("set-risk", "STANDARD"); state("set-stage", "planned");
+  expect("shell write blocked before approval", sg(W[0]), 2);
+  state("approve-plan");
+  for (const c of W) expect(`shell write allowed after approval: ${c}`, sg(c), 0);
+  expect("shell install allowed after approval", sg("pnpm add zod", shopDir), 0);
+  expect("shell write to another project blocked", sg("sed -i s/a/b/ repos/billing/src/a.ts"), 2);
+  plan("BASH-2", "--type", "bugfix"); state("set-risk", "STANDARD"); state("set-stage", "planned"); state("approve-plan");
+  expect("bug fix: shell write to src blocked before confirm-repro", sg(W[0]), 2);
+  expect("bug fix: shell write to a test allowed before confirm-repro", sg("sed -i s/a/b/ repos/shop/tests/cart.test.ts"), 0);
+  expect("bug fix: branch allowed before confirm-repro", sg("git -C repos/shop checkout -b bugfix/x"), 0);
+  expect("bug fix: broad formatter waits for confirm-repro", sg("cd repos/shop && npx prettier --write ."), 2);
+  state("quick", "BASH-3", "shop", "--reason", "typo in the footer text");
+  expect("quick: shell write to a forbidden path blocked", sg("sed -i s/a/b/ repos/shop/supabase/migrations/1.sql"), 2);
+  expect("quick: shell write allowed", sg(W[0]), 0);
+  plan("BASHE-1", "--type", "epic"); state("add-story", "BASHS-1", "--risk", "STANDARD"); state("set-stage", "planned"); state("approve-plan");
+  expect("epic: shell write blocked between stories", sg(W[0]), 2);
+  expect("epic: the epic branch can be created before the first story", sg("git -C repos/shop checkout -b epic/BASHE-1-x"), 0);
+  expect("epic: story-start with a git lookup allowed", sg("node .claude/hooks/eng-state.mjs story-start BASHS-1 --sha $(git -C repos/shop rev-parse HEAD)"), 0);
+  state("story-start", "BASHS-1", "--sha", "abc1234");
+  expect("epic: shell write allowed during a story", sg(W[0]), 0);
+  if (saved === null) rmSync(activeFile, { force: true }); else writeFileSync(activeFile, saved);
+}
+// ---- step 4: shell writes into .claude/ need a maintainer session ----
+for (const c of ["sed -i s/a/b/ .claude/hooks/stage-guard.mjs", "echo {} > .claude/settings.json", "cp x.mjs .claude/hooks/x.mjs", "rm .claude/settings.local.json",
+  "python - <<'EOF'\nopen('.claude/config/framework-config.json','w').write('{}')\nEOF", "node -e \"require('fs').writeFileSync('.claude/validation/test-hooks.mjs','')\"",
+  "git checkout -- .claude/hooks/stage-guard.mjs", "node .claude/hooks/eng-state.mjs status > .claude/config/x.json"]) bash(c, 2);
+for (const c of ["node .claude/hooks/eng-state.mjs status", "node .claude/validation/test-hooks.mjs", "node .claude/validation/check-framework.mjs --inventory", "cat .claude/hooks/stage-guard.mjs",
+  "grep -n plan_approval .claude/config/gates.json", "git diff .claude/settings.json", "git add .claude/hooks/stage-guard.mjs && git commit -m \"fix: change .claude/hooks/stage-guard.mjs\nand .claude/config/gates.json\""]) bash(c, 0);
+for (const c of ["node .claude/hooks/eng-state.mjs status 2>/dev/null", "node .claude/validation/test-hooks.mjs > artifacts/test-run.log 2>&1"]) bash(c, 0);
+expect("maintainer session may change .claude/ from the shell", hook("block-destructive.mjs", { tool_input: { command: "sed -i s/a/b/ .claude/hooks/stage-guard.mjs" } }, { AIIDF_MAINTAINER: "1" }), 0);
+
 // ---- PR review agents on GitHub: read-only-bash.mjs lets them run only a plain "gh pr view" or "gh pr diff" ----
 const ro = (input) => spawnSync("node", [join(ROOT, ".github", "pr-review", "read-only-bash.mjs")], { input, encoding: "utf8" }).status;
 const roCmd = (command) => ro(JSON.stringify({ tool_input: { command } }));

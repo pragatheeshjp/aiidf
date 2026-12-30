@@ -130,6 +130,7 @@
       "Bash(node .claude/hooks/eng-project.mjs add *)"
     ],
     "deny": [
+      "PowerShell",
       "Read(.env)",
       "Read(.env.local)",
       "Read(.env.development)",
@@ -222,7 +223,7 @@
         ]
       },
       {
-        "matcher": "Bash",
+        "matcher": "Bash|PowerShell",
         "hooks": [
           {
             "type": "command",
@@ -232,7 +233,7 @@
         ]
       },
       {
-        "matcher": "Edit|Write|MultiEdit|NotebookEdit",
+        "matcher": "Edit|Write|MultiEdit|NotebookEdit|Bash|PowerShell",
         "hooks": [
           {
             "type": "command",

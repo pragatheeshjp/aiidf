@@ -161,8 +161,8 @@ for (const f of list(join(C, "hooks")).filter((x) => x.endsWith(".mjs"))) {
 if (settings?.hooks) {
   const GUARDS = [
     ["PreToolUse", "protect-files.mjs", ["Read", "Edit", "Write", "MultiEdit", "Grep", "Glob"]],
-    ["PreToolUse", "block-destructive.mjs", ["Bash"]],
-    ["PreToolUse", "stage-guard.mjs", ["Edit", "Write", "MultiEdit", "NotebookEdit"]],
+    ["PreToolUse", "block-destructive.mjs", ["Bash", "PowerShell"]],
+    ["PreToolUse", "stage-guard.mjs", ["Edit", "Write", "MultiEdit", "NotebookEdit", "Bash", "PowerShell"]],
     ["PreToolUse", "jira-guard.mjs", ["mcp__atlassian__editJiraIssue", "mcp__atlassian-mcp-v2__createJiraIssue", "mcp__claude_ai_Atlassian__createJiraIssue"]],
     ["UserPromptSubmit", "approve-prompt.mjs", []],
   ];
@@ -176,7 +176,7 @@ if (settings?.hooks) {
     if (h.type === "command" && h.shell !== "bash") err(`settings.json: a ${event} hook (${(h.command ?? "").slice(0, 60)}) is missing "shell": "bash"`);
   }
   const deny = settings.permissions?.deny ?? [];
-  for (const r of ["Bash(rm -rf *)", "Bash(git push --force*)", "Bash(git reset --hard*)", "Bash(gh pr merge *)", "Bash(supabase db push *)", "Read(.env)", "mcp__atlassian__createJiraIssue"]) {
+  for (const r of ["Bash(rm -rf *)", "Bash(git push --force*)", "Bash(git reset --hard*)", "Bash(gh pr merge *)", "Bash(supabase db push *)", "Read(.env)", "mcp__atlassian__createJiraIssue", "PowerShell"]) {
     if (!deny.includes(r)) err(`settings.json: core deny rule ${r} is missing`);
   }
 }
