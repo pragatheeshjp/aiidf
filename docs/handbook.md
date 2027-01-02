@@ -13,6 +13,7 @@ AIIDF/                    <- always open Claude Code here
   .claude/                the framework: rules, commands, agents, skills, hooks, config
   .mcp.json               GitHub (read-only) and Jira MCP servers
   docs/                   this handbook and the standards
+  CHANGELOG.md            what changed in each framework version
   product-knowledge/      how each product works, one folder per product; read only through /eng-ask
   project-kit/            files copied into each new project (CLAUDE.md templates, CI, PR template)
   artifacts/<KEY>/        per-ticket working files (local, git-ignored)
@@ -23,7 +24,7 @@ AIIDF/                    <- always open Claude Code here
 The framework exists once and applies to every project. It only applies when Claude is launched from the `AIIDF` folder: a project opened on its own gets no rules, hooks or gate (its CI and branch protection still apply).
 
 ## 2. Setup (about 10 minutes)
-1. Clone the AIIDF repository and open a terminal in its root.
+1. Clone the AIIDF repository and open a terminal in its root. Stay on `main`: updates arrive there (§10a).
 2. Install Claude Code, Node.js and Git (on Windows, Git Bash: the hooks run through it).
 3. Clone your projects: `git clone <url> repos/<name>` for each one you work on.
 4. Set `GITHUB_MCP_TOKEN` in your shell: a fine-grained, **read-only** GitHub token covering those repositories.
@@ -147,7 +148,40 @@ Rules for both:
 - `/memory` shows which of these files are loaded.
 
 ## 10. Changing the framework
-Everything is in `.claude/` and reviewed like code. Before committing a change run `node .claude/validation/check-framework.mjs` (JSON, frontmatter, size budgets, hook wiring, references, the project kit; `--inventory` prints the counts). Any hook or state-machine change needs `node .claude/validation/test-hooks.mjs` (470 allowed and blocked cases, run in a temporary copy) to pass, with new cases for the change. CI runs both on every pull request and push to `main` (`.github/workflows/framework-checks.yml`). Test behaviour in a scratch copy that is trusted and not under a Claude session-scratchpad path. Do not state Claude Code behaviour without checking the docs. Changes to `project-kit/` reach existing projects only through a ticket: `node .claude/hooks/eng-project.mjs diff <name>` (and `/eng-doctor`) lists what differs, read-only.
+Everything is in `.claude/` and reviewed like code. Before committing a change run `node .claude/validation/check-framework.mjs` (JSON, frontmatter, size budgets, hook wiring, references, the project kit; `--inventory` prints the counts). Any hook or state-machine change needs `node .claude/validation/test-hooks.mjs` (519 allowed and blocked cases, run in a temporary copy) to pass, with new cases for the change. CI runs both on every pull request and push to `main` (`.github/workflows/framework-checks.yml`). Test behaviour in a scratch copy that is trusted and not under a Claude session-scratchpad path. Do not state Claude Code behaviour without checking the docs. Changes to `project-kit/` reach existing projects only through a ticket: `node .claude/hooks/eng-project.mjs diff <name>` (and `/eng-doctor`) lists what differs, read-only.
+
+**Releasing a version.** `version` in `.claude/config/framework-config.json` is the framework version (gates.json and risk.json keep their own config versions). A change that developers should know about gets a release, in the pull request that makes it or right after:
+1. Raise `version`: the patch number for fixes, the minor number for new behaviour, the major number only when product repositories must change something or tickets in progress would break.
+2. Add a `## [X.Y.Z] - date` entry at the top of `CHANGELOG.md`: what changed, and what a developer must do, if anything.
+3. After the merge, tag it and move the major tag that product repositories pin the shared PR review to: `git tag vX.Y.Z && git tag -f v1 && git push origin vX.Y.Z && git push -f origin v1`; a human runs it (moving `v1` is a force push, which Claude is blocked from).
+
+The validator fails when the version, the top CHANGELOG entry, `release.majorTag` and the pinned tag (`@v1` in `project-kit/.github/workflows/pr-review.yml`, and the shared workflow's `aiidf_ref` default) disagree. A new major version also changes those two pins, and each product repository's `pr-review.yml` through a ticket.
+
+## 10a. Updating your workspace
+Your workspace is a clone of the AIIDF repository on `main`, so updating is a fast-forward. Run it yourself, in a terminal or with `!` in Claude Code. Claude may run only the preview:
+
+| Command | What it does |
+|---|---|
+| `node .claude/scripts/upgrade.mjs --check` | Shows your version and the new one, the CHANGELOG entries in between and which kinds of files change. Changes nothing. |
+| `node .claude/scripts/upgrade.mjs` | Updates to origin/main, then runs the validator and `/eng-doctor`, lists project-kit differences per project if the kit changed, and asks you to restart Claude Code. |
+| `node .claude/scripts/upgrade.mjs --yes` | The same, while a ticket is in `implementing` or `reviewing` (otherwise it stops: finish or pause the ticket first). |
+
+It stops, and says why, when:
+- you are not on `main`;
+- a tracked file is changed locally;
+- you have commits that are not on origin/main (merge them through a pull request first).
+
+Local files are never touched: `artifacts/`, `repos/`, `settings.local.json` and `CLAUDE.local.md` are git-ignored.
+
+Never edit `.mcp.json`: tokens come from environment variables (`GITHUB_MCP_TOKEN`), and personal servers go in user scope (`claude mcp add --scope user`). A changed `.mcp.json` stops the update.
+
+`/eng-doctor` shows your version and how many commits you are behind origin/main as of your last fetch. Claude cannot pull the workspace itself, or merge, rebase or reset it onto origin: that would swap the hooks and settings under a running session.
+
+**Maintainers' test copies** (folders that are not clones, such as an epic test run) are refreshed from a clone's committed HEAD:
+
+    node .claude/scripts/upgrade.mjs --from <AIIDF clone> --into <copy> [--check]
+
+It writes the changed framework files, removes files it copied before that the clone no longer has (recorded in `.claude/.upgrade-manifest.json`), and keeps the copy's `.mcp.json`, `settings.local.json`, product knowledge, artifacts and repos.
 
 ## 11. Tested, and not yet
 **Tested live** in five runs of the 8-story SMD-1 epic (22 to 29 December 2026: Claude Code CLI and VS Code, then the epic flow three times; figures in the SMD-1 runs comparison):

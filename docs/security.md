@@ -53,6 +53,7 @@ Risky permission modes (`auto`, `bypassPermissions`) cannot be enabled from proj
 | Post or change anything in Jira | Developer, after seeing the exact text |
 | Approve the PR | One human reviewer, CODEOWNERS |
 | Merge, tag, release, deploy, anything in production | A human, outside Claude Code |
+| Update the workspace to a new framework version (`upgrade.mjs`) | The developer, in their own terminal; Claude only previews (`--check`) |
 
 ## 4. Working rules for developers
 1. Never paste secrets, tokens, customer data or production data into a session, a ticket or a file Claude can read.

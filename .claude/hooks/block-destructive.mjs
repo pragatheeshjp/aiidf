@@ -3,7 +3,7 @@
 // Backstop for the permission deny list: permission patterns can be bypassed (e.g. /bin/rm, bash -c '...'),
 // so this scans the whole command text. Exit code 2 = block, stderr is shown to Claude.
 import { readFileSync, writeFileSync, existsSync, mkdirSync, appendFileSync } from "node:fs";
-import { join, resolve, dirname } from "node:path";
+import { join, resolve, dirname, relative, isAbsolute } from "node:path";
 import { fileURLToPath } from "node:url";
 // Timestamps in the machine's own time zone, with its offset (2026-12-29T20:20:33+05:30): readable, and Date.parse still reads them.
 const localIso = (d = new Date()) => { const o = -d.getTimezoneOffset(), p = (n) => String(Math.floor(Math.abs(n))).padStart(2, "0"); return new Date(d.getTime() + o * 60000).toISOString().slice(0, 19) + (o >= 0 ? "+" : "-") + p(o / 60) + ":" + p(o % 60); };
@@ -89,6 +89,30 @@ const input = readInput();
 const command = input.tool_input?.command ?? "";
 if (!command) process.exit(0);
 
+// Updating the AIIDF workspace is the developer's step: they run node .claude/scripts/upgrade.mjs themselves (in a
+// terminal, or with the ! prefix). Claude may run it only with --check, and may not pull the workspace's own git repository,
+// or merge, rebase or reset it onto the remote (the AIIDF root, not a product repo under repos/): that would swap the hooks and
+// settings under the running session. The folder is followed through cd and git -C, starting at the session's folder.
+const WORKSPACE = process.env.CLAUDE_PROJECT_DIR || resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
+function updatesWorkspace(cmd) {
+  let cur = resolve(input.cwd || WORKSPACE);
+  for (const raw of withoutProse(withoutFreeText(cmd)).split(/&&|\|\||;|\||\r?\n/)) {
+    // sh -c "git pull" runs the same command: read the code inside.
+    const part = raw.trim().replace(/^(?:[A-Za-z_]\w*=\S*\s+)*(?:ba|z|da)?sh\s+-c\s+["']?/, "");
+    const cd = part.match(/^(?:cd|pushd|Set-Location)\s+["']?([^"'\s]+)["']?\s*$/i);
+    if (cd) { cur = resolve(cur, cd[1]); continue; }
+    if (/(?:^|[\s"'\/\\])upgrade\.mjs\b/i.test(part) && !/(?:^|\s)--check(?=\s|$)/.test(part) && !/^(?:cat|head|tail|less|more|grep|rg|ls|wc|diff|git\s+(?:diff|log|show|add|commit))\b/.test(part)) return true;
+    const g = part.match(new RegExp(String.raw`^(?:[A-Za-z_]\w*=\S*\s+)*git((?:\s+(?:-[Cc]\s+\S+|-c\s+\S+|--[a-z-]+=\S+))*)\s+(?:pull\b|(?:merge|rebase|reset)\b(?=[^\n]*(?:\borigin\b|\bupstream\b|FETCH_HEAD|@\{u(?:pstream)?\})))`, "i"));
+    if (!g) continue;
+    const c = g[1].match(/-C\s+["']?([^"'\s]+)/);
+    const rel = relative(WORKSPACE, c ? resolve(cur, c[1]) : cur);
+    if (rel.startsWith("..") || isAbsolute(rel)) continue; // outside the workspace
+    if (/^repos[\\/][^\\/]/.test(rel)) continue; // a product repository
+    return true;
+  }
+  return false;
+}
+
 const rules = [
   // Destructive commands, each read within one part of the command; flags in any order, case or long form.
   [/\brm\b(?=[^\n]*\s(?:-[a-zA-Z]*[rR][a-zA-Z]*|--recursive)(?=\s|$))(?=[^\n]*\s(?:-[a-zA-Z]*f[a-zA-Z]*|--force)(?=\s|$))/m, "recursive force delete (rm -rf)", byPart],
@@ -122,6 +146,7 @@ const rules = [
   // Plan approval and quick-mode consent belong to the developer, who runs them with the ! prefix. Claude may not run
   // them in any form (chained, inside node -e, behind a variable): a permission prompt alone was bypassed that way.
   [/eng-state[\s\S]*(?<![\w-])(approve-plan|quick)(?![\w-])|(?<![\w-])(approve-plan|quick)(?![\w-])[\s\S]*eng-state/, "plan approval or quick-mode consent: these are the developer's decisions. Show the plan (or run request-quick) and ask the developer to type: approve", withoutFreeText],
+  [/^U$/, "updating the AIIDF workspace (upgrade.mjs, or git pull, or a merge, rebase or reset onto origin in the workspace root); the developer runs: node .claude/scripts/upgrade.mjs (Claude may run it with --check)", (c) => (updatesWorkspace(c) ? "U" : "")],
   [FRAMEWORK_PATH, "changing the framework (.claude settings, hooks, config or validation) from the shell; that needs a maintainer session: the developer starts Claude Code with AIIDF_MAINTAINER=1", frameworkWrites],
   // State file names match only as whole names: gate-audit.log or my-state.json are ordinary files.
   // Checked part by part (split at && || ; | and line breaks): only a part that is itself an eng-state.mjs call, with no

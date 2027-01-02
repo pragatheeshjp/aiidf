@@ -10,6 +10,9 @@ artifacts/*
 CLAUDE.local.md
 .claude/settings.local.json
 
+# Written by upgrade.mjs --from in a maintainer's test copy
+.claude/.upgrade-manifest.json
+
 # Secrets (never committed)
 .env
 .env.*

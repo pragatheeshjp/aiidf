@@ -1,8 +1,8 @@
 # AIIDF framework: workflow, folders and files
 
-Dec 30, 2026 · @blossomnova
+Jan 2, 2027 · @blossomnova
 
-> Exported from the live Claude Doc (https://claude.ai/artifact/SDgKmVTATnHNmdkSPbbpkJ) on 2026-12-30, rev 194. The two flow diagrams appear only there; this copy keeps their captions.
+> Exported from the live Claude Doc (https://claude.ai/artifact/SDgKmVTATnHNmdkSPbbpkJ) on 2027-01-02, rev 201. The two flow diagrams appear only there; this copy keeps their captions.
 
 ## Overview
 
@@ -97,7 +97,7 @@ After `/eng-pr` opens a pull request, an AI review on GitHub posts advice as com
 
 Safety: fork PRs never receive the API key; the action restores the root `.claude/`, `.mcp.json`, `CLAUDE.md` and `AGENTS.md` from the base branch, and the workflow does the same for nested instruction files, so a PR cannot steer its own review; reviewers can only run `gh pr view` and `gh pr diff` (a hook blocks everything else); actions are pinned by commit SHA. In AIIDF, `framework-checks.yml` runs the agent check, the hook tests and the framework validator on every PR and push to main.
 
-Open review findings (not fixed yet): product repos call the shared workflow at `@main`, so every AIIDF merge reaches them at once; new projects show a failing PR review run until the Claude GitHub App and secrets are set up; the AIIDF owner is written in two places; the agent check runs in CI but not inside `check-framework.mjs`; `docs/handbook.md` does not list `/eng-fix-review`. Still to be tested on a live pull request: reviewers finishing before the summary, the read-only hook inside Actions, private-repository sharing, and cost.
+Product repos call the shared workflow at the AIIDF major release tag `@v1`, and it reads the agents and standards from the same tag, so an AIIDF merge reaches them only once it is released. Open review findings (not fixed yet): new projects show a failing PR review run until the Claude GitHub App and secrets are set up; the AIIDF owner is written in two places; the agent check runs in CI but not inside `check-framework.mjs`; `docs/handbook.md` does not list `/eng-fix-review`. Still to be tested on a live pull request: reviewers finishing before the summary, the read-only hook inside Actions, private-repository sharing, and cost.
 
 ## Folder map
 
@@ -108,6 +108,7 @@ Only four things load at every session start: `CLAUDE.md`, the always-on rules, 
 | `CLAUDE.md` | Workspace map: where projects live, how to run commands and git, one ticket = one project | Every session start | Yes |
 | `CLAUDE.local.md` | Personal notes (optional) | Every session start, if present | No |
 | `README.md` | What AIIDF is and how to set it up | Only when asked | Yes |
+| `CHANGELOG.md` | What changed in each framework version; the upgrade script shows the entries newer than yours | Only when asked | Yes |
 | `.claude/` | The framework: settings, commands, agents, skills, rules, hooks, config, scripts | Partly at start, the rest on demand (next section) | Yes |
 | `.mcp.json` | MCP servers: GitHub and Atlassian (Jira), tokens from environment variables | At start; each server needs approval once | Yes |
 | `.ignore` | Keeps `product-knowledge/` out of code searches | By the search tool | Yes |
@@ -215,18 +216,19 @@ Path-scoped (7), loaded only when Claude touches matching files:
 
 | Path | Purpose |
 | --- | --- |
-| `config/framework-config.json` | Stages, folder names, edit-gate exemptions (`docs/`, `README.md`, `CLAUDE.md`; CLAUDE.md also in every folder), knowledge staleness thresholds, quick limits, epic limits (3 review rounds per story, a story PR over 800 changed lines, /clear recommended every 5 stories, `epic/` branches), size budgets |
+| `config/framework-config.json` | Framework version and release tag, stages, folder names, edit-gate exemptions (`docs/`, `README.md`, `CLAUDE.md`; CLAUDE.md also in every folder), knowledge staleness thresholds, quick limits, epic limits (3 review rounds per story, a story PR over 800 changed lines, /clear recommended every 5 stories, `epic/` branches), size budgets |
 | `config/risk.json` | The six risk triggers and the HIGH/STANDARD rule |
 | `config/gates.json` | Gates (v2.5.0): one proof per AC (unit test, integration test on the one setup when the AC needs the real database, or manual end-to-end check) and no coverage targets; checks on every ticket (lint, typecheck, unit suite, build, CI; integration tests locally when used); plan approval by the developer and one human reviewer at both risk levels; the AI review per level; the Jira rule; what is never automatic |
 | `templates/` | Plan (with Size section), epic plan, design, ADR, bug analysis, review, test evidence, PR, release and knowledge templates |
 | `schemas/` | Frontmatter schema the validator checks against |
-| `scripts/doctor.mjs` | Machine and workspace health check (tools, hooks, and per project: install, Node against .nvmrc, kit drift, knowledge staleness) behind `/eng-doctor` |
+| `scripts/doctor.mjs` | Machine and workspace health check (tools, hooks, the framework version and how far behind origin/main it is, and per project: install, Node against .nvmrc, kit drift, knowledge staleness) behind `/eng-doctor` |
+| `scripts/upgrade.mjs` | Updates a workspace to origin/main after checks (on main, nothing changed locally, nothing unpushed, no ticket mid-stage unless --yes), then runs the validator and doctor and asks for a restart; --check previews the version, CHANGELOG entries and changed files; --from refreshes a maintainer’s test copy. The developer runs it; Claude may run only --check |
 | `scripts/session-metrics.mjs` | Tokens, cost, context and active time per session; `ticket <KEY>` for one ticket (an epic includes its stories); `summary` per ticket, agent and month; context \<session> splits a session’s context growth by source and over time; lists every agent run with its start and end time, in local time |
 | `scripts/knowledge-check.mjs` | Knowledge staleness check (read-only, warn only): FRESH, CHECK or STALE per project from unrecorded commits, risky areas and dead paths; thresholds in `framework-config.json` › knowledge.staleness |
 | `scripts/epic-metrics.mjs` | Per-story metrics table for an epic (start and pass times, review rounds, finding counts, manual checks, blocks, commits) from state.json, audit.log, the reviews, blocks.log and git; costs no tokens; a run timeline lists every session of the epic with its agents, start and end times, tokens and cost; --write saves epic-metrics.md |
 | `scripts/statusline.mjs` | The context bar under the prompt: green below 40%, yellow to 70%, red above, plus ticket, model and session cost |
 | `validation/check-framework.mjs` | Checks frontmatter, links and size budgets, and that every guard is still wired in settings.json (event, matcher covering its tools, “shell”: “bash”, core deny rules) |
-| `validation/test-hooks.mjs` | 470 payload tests for the hooks and state machine, including the epic flow and its wrap-up window, manual checks, the env rule, the Jira guard, the kit drift check, the knowledge staleness check, epic metrics and its run timeline, the context report, the epic story-folder guard and the block-destructive false-positive cases |
+| `validation/test-hooks.mjs` | 519 payload tests for the hooks and state machine, including the epic flow and its wrap-up window, manual checks, the env rule, the Jira guard, the kit drift check, the knowledge staleness check, epic metrics and its run timeline, the context report, the epic story-folder guard and the block-destructive false-positive cases |
 
 ## project-kit, repos, product-knowledge, artifacts and docs
 
@@ -314,7 +316,9 @@ Safety comes in four layers, from the instruction Claude reads to the check GitH
 | AI review | One code-reviewer (Jira traceability, code and security) | Code-reviewer plus its HIGH security checklist |
 | Extra | One-line rollback | Documented rollback, human security look |
 
-**Checking the framework itself.** `/eng-doctor` checks the machine and warns about drift in shared config. `check-framework.mjs` validates structure and size budgets, and `test-hooks.mjs` replays 470 payloads against the hooks, the state machine and the PR review agents’ read-only hook. Every hook block lands in the ticket’s `blocks.log`, and `/eng-pr` turns repeated or false blocks into proposed rule changes. CI runs both on every pull request and push to main, on Ubuntu and Windows (framework-checks.yml), so a change that breaks, removes or narrows a guard fails before it reaches main. Framework changes go through a PR owned by CODEOWNERS.
+**Checking the framework itself.** `/eng-doctor` checks the machine and warns about drift in shared config. `check-framework.mjs` validates structure and size budgets, and `test-hooks.mjs` replays 519 payloads against the hooks, the state machine and the PR review agents’ read-only hook. Every hook block lands in the ticket’s `blocks.log`, and `/eng-pr` turns repeated or false blocks into proposed rule changes. CI runs both on every pull request and push to main, on Ubuntu and Windows (framework-checks.yml), so a change that breaks, removes or narrows a guard fails before it reaches main. Framework changes go through a PR owned by CODEOWNERS.
+
+**Versions and updates.** The framework version is `version` in `framework-config.json` (1.0.0 since 2 January 2027). Each release adds a `CHANGELOG.md` entry, is tagged `vX.Y.Z` and moves the major tag `v1` that product repos pin the PR review to; the validator fails if the version, the changelog, the pins and the tag disagree. Developers stay on `main` and update with `node .claude/scripts/upgrade.mjs` (handbook §10a), run by themselves. Claude may only preview it with `--check`, and cannot pull the workspace or merge, rebase or reset it onto origin, because that would swap the hooks under a running session.
 
 ## Quick reference
 

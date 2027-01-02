@@ -7,9 +7,10 @@ on:
   workflow_call:
     inputs:
       aiidf_ref:
-        # AIIDF branch or commit to read the agents and standards from. Set only to try out changes.
+        # AIIDF tag, branch or commit to read the agents and standards from: the same major tag the caller pins.
+        # Set only to try out changes.
         type: string
-        default: main
+        default: v1
     secrets:
       ANTHROPIC_API_KEY:
         required: true

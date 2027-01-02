@@ -48,7 +48,7 @@ function budget(p, bytes, warnAt, errAt, what) {
   else if (bytes > warnAt) warn(`${rel(p)}: ${what} is ${bytes} bytes (target ${warnAt})`);
 }
 // Paths mentioned in a doc must exist (skip placeholders and globs).
-const LOCAL_FILES = new Set([".claude/settings.local.json"]);
+const LOCAL_FILES = new Set([".claude/settings.local.json", ".claude/.upgrade-manifest.json"]);
 function checkRefs(p, text) {
   const seen = new Set();
   for (const m of text.matchAll(/`((?:\.claude|\.github|docs|project-kit|\.\.)\/[A-Za-z0-9_./-]+)`/g)) {
@@ -204,6 +204,22 @@ for (const f of [...docFiles, join(C, "validation", "README.md")].filter((x) => 
   for (const m of read(f).matchAll(/\b(\d{2,4}) (?:payload tests|payloads|allowed and blocked cases)\b/g)) testCounts.set(m[1], [...(testCounts.get(m[1]) ?? []), rel(f)]);
 }
 if (testCounts.size > 1) err(`docs disagree on the number of hook tests: ${[...testCounts].map(([n, fs]) => `${n} in ${[...new Set(fs)].join(", ")}`).join("; ")}`);
+
+// ---- release: framework-config.json's version, the top CHANGELOG entry and the major tag the kit pins agree ----
+const version = cfg?.version ?? "";
+const majorTag = `v${version.split(".")[0]}`;
+if (!/^\d+\.\d+\.\d+$/.test(version)) err(`framework-config.json: version "${version}" is not X.Y.Z`);
+const changelog = join(ROOT, "CHANGELOG.md");
+const topEntry = existsSync(changelog) ? (read(changelog).match(/^## \[(\d+\.\d+\.\d+)\]/m) || [])[1] : undefined;
+if (!topEntry) err("CHANGELOG.md is missing or has no \"## [X.Y.Z]\" entry");
+else if (topEntry !== version) err(`CHANGELOG.md: the top entry is ${topEntry}, but framework-config.json's version is ${version}`);
+if (cfg?.release?.majorTag !== majorTag) err(`framework-config.json: release.majorTag is ${cfg?.release?.majorTag}, expected ${majorTag}`);
+const kitReview = join(ROOT, "project-kit", ".github", "workflows", "pr-review.yml");
+const kitPin = existsSync(kitReview) ? (read(kitReview).match(/\/pr-review\.yml@([\w.-]+)/) || [])[1] : undefined;
+if (kitPin !== majorTag) err(`project-kit/.github/workflows/pr-review.yml: pins the shared review at @${kitPin}, expected @${majorTag}`);
+const sharedReview = join(ROOT, ".github", "workflows", "pr-review.yml");
+const sharedRef = existsSync(sharedReview) ? (read(sharedReview).match(/aiidf_ref:[\s\S]*?default:\s*([\w.-]+)/) || [])[1] : undefined;
+if (sharedRef !== majorTag) err(`.github/workflows/pr-review.yml: aiidf_ref defaults to ${sharedRef}, expected ${majorTag} (the agents must come from the pinned release)`);
 
 // ---- project kit and gate config ----
 for (const f of ["CLAUDE.md", ".gitignore", ".github/workflows/ci.yml", ".github/workflows/codeql.yml", ".github/pull_request_template.md", ".github/CODEOWNERS", ".github/dependabot.yml"]) {

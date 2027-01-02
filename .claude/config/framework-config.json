@@ -1,6 +1,7 @@
 {
   "name": "aiidf",
-  "version": "0.3.0",
+  "version": "1.0.0",
+  "release": { "description": "The framework version. Each release adds a CHANGELOG.md entry with this number, is tagged vX.Y.Z and moves the major tag (v1) that product repos pin the shared PR review to; the validator checks all three agree.", "majorTag": "v1" },
   "commandPrefix": "eng",
   "directories": { "artifacts": "artifacts", "repos": "repos", "kit": "project-kit" },
   "stages": ["started", "planned", "plan-approved", "implementing", "reviewing", "pr-open", "closed", "quick"],

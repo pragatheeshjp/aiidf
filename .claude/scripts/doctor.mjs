@@ -60,6 +60,21 @@ blocked.code === 2 && allowed.code === 0
 const validator = run("node", [join(ROOT, ".claude", "validation", "check-framework.mjs")]);
 validator.ok ? add("OK", "Framework validator", validator.out.split("\n").pop()) : add("FAIL", "Framework validator", validator.out.split("\n").pop(), "Run node .claude/validation/check-framework.mjs and fix the errors.");
 
+// Framework version, and how far behind origin/main this workspace is as of the last fetch (no network call here).
+let fwVersion = "?";
+try { fwVersion = JSON.parse(readFileSync(join(ROOT, ".claude", "config", "framework-config.json"), "utf8")).version; } catch {}
+const top = run("git", ["rev-parse", "--show-toplevel"]);
+if (!top.ok || resolve(top.out).toLowerCase() !== ROOT.toLowerCase()) add("INFO", "AIIDF version", `${fwVersion}, not a git clone`, "A maintainer's test copy: refresh it with node .claude/scripts/upgrade.mjs --from <clone>. Team workspaces are clones.");
+else {
+  const behind = run("git", ["rev-list", "--count", "HEAD..origin/main"]);
+  const fetchHead = join(ROOT, ".git", "FETCH_HEAD");
+  const age = existsSync(fetchHead) ? Math.floor((Date.now() - statSync(fetchHead).mtimeMs) / 86400000) : null;
+  const asOf = age === null ? "never fetched" : age === 0 ? "fetched today" : `last fetch ${age} day(s) ago`;
+  if (!behind.ok) add("WARN", "AIIDF version", `${fwVersion}, origin/main not found`, "Run: git fetch origin");
+  else if (Number(behind.out) > 0) add("WARN", "AIIDF version", `${fwVersion}, ${behind.out} commit(s) behind origin/main (${asOf})`, "See what changes: node .claude/scripts/upgrade.mjs --check. Update: run node .claude/scripts/upgrade.mjs yourself (a terminal, or ! in Claude Code), then restart Claude Code.");
+  else add(age !== null && age > 7 ? "WARN" : "OK", "AIIDF version", `${fwVersion}, up to date with origin/main (${asOf})`, "Check for a newer version: node .claude/scripts/upgrade.mjs --check");
+}
+
 const shared = [".mcp.json", ".claude/settings.json", "CLAUDE.md", ".claude/rules", ".claude/hooks"];
 const drift = run("git", ["diff", "--name-only", "HEAD", "--", ...shared]);
 if (drift.ok && drift.out) add("WARN", "Shared configuration", `changed locally: ${drift.out.split("\n").join(", ")}`, "Personal changes belong in settings.local.json, CLAUDE.local.md or user-scope MCP; restore with git checkout -- <file>, or propose the change in a PR.");

@@ -20,8 +20,9 @@ jobs:
       contents: read
       pull-requests: write
       id-token: write
-    uses: pragatheeshjp/aiidf/.github/workflows/pr-review.yml@main
-    # To try a change before it is merged into AIIDF main, point "uses" above at the branch and add:
+    uses: pragatheeshjp/aiidf/.github/workflows/pr-review.yml@v1
+    # Pinned to the AIIDF major release tag: fixes within v1 arrive without a change here; a new major is a ticket.
+    # To try a change before it is released, point "uses" above at the branch and add:
     # with:
     #   aiidf_ref: <branch>
     secrets:

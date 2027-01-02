@@ -534,6 +534,99 @@ for (const c of ["cat \".env\"", "cat '.env'", "node -e \"const t = require('fs'
   if (saved === null) rmSync(activeFile, { force: true }); else writeFileSync(activeFile, saved);
 }
 
+// ---- updating the workspace: the developer runs upgrade.mjs; Claude only with --check, and never pulls the workspace ----
+for (const c of ["node .claude/scripts/upgrade.mjs", "node .claude/scripts/upgrade.mjs --yes", "node .claude/scripts/upgrade.mjs --from ../AIIDF --into .",
+  "git pull", "git pull --ff-only origin main", "git merge --ff-only origin/main", "git -C . rebase origin/main", "git fetch origin && git reset origin/main",
+  "cd repos/shop && cd ../.. && git pull", "bash -c 'git pull --ff-only'", "node -e \"require('child_process').execSync('node .claude/scripts/upgrade.mjs')\""]) bash(c, 2);
+for (const c of ["node .claude/scripts/upgrade.mjs --check", "git -C repos/shop pull", "cd repos/shop && git pull --ff-only", "git fetch origin",
+  "git status && git log origin/main..HEAD", "cat .claude/scripts/upgrade.mjs", "git commit -m \"docs: run upgrade.mjs, never git pull\"",
+  "cat > artifacts/notes.md <<'EOF'\nUpdate with: git pull, or node .claude/scripts/upgrade.mjs\nEOF"]) bash(c, 0);
+expect("git pull in a folder outside the workspace is not a workspace update", hook("block-destructive.mjs", { cwd: tmpdir(), tool_input: { command: "git pull" } }), 0);
+expect("git pull from inside a product repo (session folder) is allowed", hook("block-destructive.mjs", { cwd: join(T, "repos", "shop"), tool_input: { command: "git pull" } }), 0);
+
+// ---- upgrade.mjs: fast-forwards a clone to origin/main with checks; --from refreshes a copy that is not a clone ----
+{
+  const U = mkdtempSync(join(tmpdir(), "aiidf-upgrade-"));
+  const g = (cwd, ...a) => spawnSync("git", ["-C", cwd, "-c", "user.name=t", "-c", "user.email=t@t", "-c", "core.autocrlf=false", ...a], { encoding: "utf8" });
+  const put = (dir, file, text) => { mkdirSync(dirname(join(dir, file)), { recursive: true }); writeFileSync(join(dir, file), text); };
+  const upgrade = (dir, ...a) => spawnSync("node", [join(dir, ".claude", "scripts", "upgrade.mjs"), ...a], { encoding: "utf8", env: { ...process.env, AIIDF_MAINTAINER: "" } });
+  const origin = join(U, "origin.git"), src = join(U, "src"), ws = join(U, "ws");
+  spawnSync("git", ["init", "-q", "--bare", "-b", "main", origin]);
+  spawnSync("git", ["init", "-q", "-b", "main", src]);
+  const stub = "console.log('0 error(s), 0 warning(s)');\n";
+  put(src, ".claude/scripts/upgrade.mjs", readFileSync(join(ROOT, ".claude", "scripts", "upgrade.mjs"), "utf8"));
+  for (const f of [".claude/validation/check-framework.mjs", ".claude/scripts/doctor.mjs", ".claude/hooks/eng-project.mjs"]) put(src, f, stub);
+  put(src, ".claude/config/framework-config.json", JSON.stringify({ version: "1.0.0" }));
+  put(src, "CHANGELOG.md", "# Changelog\n\n## [1.0.0] - 2027-01-02\n- First release.\n");
+  put(src, ".mcp.json", "{\"mcpServers\":{}}\n");
+  put(src, ".gitignore", "artifacts/*\n!artifacts/README.md\n.claude/settings.local.json\n");
+  put(src, "artifacts/README.md", "tickets\n");
+  put(src, "product-knowledge/shop/knowledge.md", "v1\n");
+  put(src, ".claude/rules/old-rule.md", "old\n");
+  g(src, "add", "-A"); g(src, "commit", "-qm", "v1"); g(src, "remote", "add", "origin", origin); g(src, "push", "-q", "origin", "main");
+  spawnSync("git", ["clone", "-q", "--config", "core.autocrlf=false", origin, ws]);
+
+  let r = upgrade(ws);
+  expect("upgrade: a current clone reports up to date", r.status === 0 && /Up to date: AIIDF 1\.0\.0/.test(r.stdout), true);
+
+  // upstream moves on: version 1.1.0, a CHANGELOG entry, a removed rule
+  put(src, ".claude/config/framework-config.json", JSON.stringify({ version: "1.1.0" }));
+  put(src, "CHANGELOG.md", "# Changelog\n\n## [1.1.0] - 2027-01-09\n- Added the thing.\n\n## [1.0.0] - 2027-01-02\n- First release.\n");
+  g(src, "rm", "-q", ".claude/rules/old-rule.md"); g(src, "add", "-A"); g(src, "commit", "-qm", "v1.1"); g(src, "push", "-q", "origin", "main");
+  const head = () => g(ws, "rev-parse", "HEAD").stdout.trim();
+  const before = head();
+  r = upgrade(ws, "--check");
+  expect("upgrade --check: shows version, CHANGELOG and changes nothing", r.status === 0 && /1\.0\.0 -> 1\.1\.0/.test(r.stdout) && /Added the thing/.test(r.stdout) && !/First release/.test(r.stdout) && head() === before, true);
+
+  put(ws, ".mcp.json", "{\"mcpServers\":{\"x\":{}}}\n");
+  r = upgrade(ws);
+  expect("upgrade: a locally changed .mcp.json stops it, with the env-variable fix", r.status === 1 && /\.mcp\.json/.test(r.stdout) && /GITHUB_MCP_TOKEN/.test(r.stdout) && head() === before, true);
+  g(ws, "checkout", "--", ".mcp.json");
+
+  put(ws, "artifacts/.active", "SHOP-7\n"); put(ws, "artifacts/SHOP-7/state.json", JSON.stringify({ key: "SHOP-7", stage: "implementing", status: "open" }));
+  r = upgrade(ws);
+  expect("upgrade: a ticket mid-stage stops it without --yes", r.status === 1 && /SHOP-7 \(implementing\)/.test(r.stdout) && head() === before, true);
+  r = upgrade(ws, "--check");
+  expect("upgrade --check: a ticket mid-stage is a warning, not a stop", r.status === 0 && /WARN[^\n]*SHOP-7 \(implementing\)/.test(r.stdout) && head() === before, true);
+  r = upgrade(ws, "--yes");
+  expect("upgrade --yes: fast-forwards, runs the checks, asks for a restart", r.status === 0 && /Updated to AIIDF 1\.1\.0/.test(r.stdout) && /Restart Claude Code/.test(r.stdout) && head() !== before, true);
+  expect("upgrade: local ticket files are untouched", existsSync(join(ws, "artifacts", "SHOP-7", "state.json")) && !existsSync(join(ws, ".claude", "rules", "old-rule.md")), true);
+
+  put(ws, "local.txt", "x\n"); g(ws, "add", "local.txt"); g(ws, "commit", "-qm", "local");
+  r = upgrade(ws);
+  expect("upgrade: unpushed local commits stop it", r.status === 1 && /local commit\(s\) are not on origin\/main/.test(r.stdout), true);
+  g(ws, "reset", "-q", "--hard", "origin/main");
+  g(ws, "switch", "-q", "-c", "feature/x");
+  r = upgrade(ws);
+  expect("upgrade: a workspace off main stops it", r.status === 1 && /not main/.test(r.stdout), true);
+  g(ws, "switch", "-q", "main");
+
+  // --from: a test copy (not a clone) refreshed from the clone's committed HEAD
+  const copy = join(U, "copy");
+  spawnSync("git", ["clone", "-q", "--config", "core.autocrlf=false", origin, copy]); g(copy, "checkout", "-q", "HEAD~1"); // the copy starts at 1.0.0, with old-rule.md
+  rmSync(join(copy, ".git"), { recursive: true, force: true });
+  put(copy, ".mcp.json", "{\"local\":true}\n"); put(copy, ".claude/settings.local.json", "{\"local\":true}\n");
+  put(copy, "product-knowledge/shop/knowledge.md", "built by a run\n"); put(copy, "artifacts/SMD-1/plan.md", "plan\n");
+  const copyBefore = readFileSync(join(copy, ".claude", "config", "framework-config.json"), "utf8");
+  r = upgrade(src, "--from", src, "--into", copy, "--check");
+  expect("upgrade --from --check: lists the removal and changes nothing", r.status === 0 && /remove: \.claude\/rules\/old-rule\.md/.test(r.stdout) && readFileSync(join(copy, ".claude", "config", "framework-config.json"), "utf8") === copyBefore, true);
+  r = upgrade(src, "--from", src, "--into", copy);
+  const txt = (f) => (existsSync(join(copy, f)) ? readFileSync(join(copy, f), "utf8") : null);
+  expect("upgrade --from: framework files refreshed and removed upstream files deleted", r.status === 0 && /1\.1\.0/.test(txt(".claude/config/framework-config.json")) && txt(".claude/rules/old-rule.md") === null, true);
+  expect("upgrade --from: the copy's .mcp.json, settings.local.json, knowledge and tickets are kept",
+    txt(".mcp.json") === "{\"local\":true}\n" && txt(".claude/settings.local.json") === "{\"local\":true}\n" && txt("product-knowledge/shop/knowledge.md") === "built by a run\n" && txt("artifacts/SMD-1/plan.md") === "plan\n", true);
+  expect("upgrade --from: a manifest records what was copied", /"version": "1\.1\.0"/.test(txt(".claude/.upgrade-manifest.json") ?? ""), true);
+  put(src, "docs/new.md", "new\n"); g(src, "add", "-A"); g(src, "commit", "-qm", "add doc");
+  upgrade(src, "--from", src, "--into", copy);
+  g(src, "rm", "-q", "docs/new.md"); g(src, "commit", "-qm", "drop doc");
+  put(copy, "docs/mine.md", "a copy-only note\n");
+  r = upgrade(src, "--from", src, "--into", copy);
+  expect("upgrade --from: removes only files it copied before (manifest)", r.status === 0 && txt("docs/new.md") === null && txt("docs/mine.md") === "a copy-only note\n", true);
+  r = upgrade(src, "--from", src, "--into", ws);
+  expect("upgrade --from: refuses to write into a git clone", r.status === 1 && /is a git clone/.test(r.stdout), true);
+  rmSync(U, { recursive: true, force: true });
+}
+
 // ---- PR review agents on GitHub: read-only-bash.mjs lets them run only a plain "gh pr view" or "gh pr diff" ----
 const ro = (input) => spawnSync("node", [join(ROOT, ".github", "pr-review", "read-only-bash.mjs")], { input, encoding: "utf8" }).status;
 const roCmd = (command) => ro(JSON.stringify({ tool_input: { command } }));
